@@ -1,0 +1,32 @@
+@media print {
+  body {
+    background: #fff;
+    color: #000;
+  }
+  .sidebar, header.no-print, .btn, nav {
+    display: none !important;
+  }
+  .app-container, main {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+  .glass-panel {
+    background: none;
+    border: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    padding: 0;
+  }
+  .print-container {
+    width: 100%;
+  }
+  * {
+    color: #000 !important;
+    text-shadow: none !important;
+    filter: none !important;
+  }
+  h1, h2, h3, h4 {
+    color: #000 !important;
+  }
+}
