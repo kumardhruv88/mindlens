@@ -29,9 +29,9 @@ export default function TranscriptAnalyzer() {
         { hf_token: undefined }  // public space, no token needed
       );
       
-      const result = await client.predict("/predict", {
-        text: transcript
-      });
+      const result = await client.predict("/run_inference_gradio", [
+        transcript
+      ]);
       
       const data = JSON.parse(result.data[0]);
       

@@ -70,6 +70,62 @@ def run_inference_gradio(text: str):
     result_str = run_inference(text)
     return json.loads(result_str)
 
+def run_inference_html(text: str) -> str:
+    import json
+    result_str = run_inference(text)
+    data = json.loads(result_str)
+    
+    risk = data["overall_risk_tier"]
+    risk_color = {"High": "#ef4444", "Medium": "#f59e0b", "Low": "#22c55e"}[risk]
+    risk_emoji = {"High": "🔴", "Medium": "🟡", "Low": "🟢"}[risk]
+    
+    segments_html = ""
+    for seg in data["segments"]:
+        conf_pct = f"{seg['condition_confidence']*100:.1f}%"
+        emo_pct = f"{seg['emotion_confidence']*100:.1f}%"
+        distortions = ", ".join(seg["cognitive_distortion"]) if seg["cognitive_distortion"] else "None"
+        distortion_color = "#ef4444" if seg["cognitive_distortion"] else "#6b7280"
+        
+        segments_html += f"""
+        <div style="background:#1e1e2e;border:1px solid #313244;border-radius:8px;
+                    padding:14px;margin-bottom:12px;">
+            <p style="color:#cdd6f4;font-size:14px;margin:0 0 10px 0;">
+                "{seg['text']}"
+            </p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <span style="background:#313244;color:#cba6f7;padding:4px 10px;
+                            border-radius:20px;font-size:12px;">
+                    🧠 {seg['condition']} ({conf_pct})
+                </span>
+                <span style="background:#313244;color:#89dceb;padding:4px 10px;
+                            border-radius:20px;font-size:12px;">
+                    💭 {seg['emotion']} ({emo_pct})
+                </span>
+                <span style="background:#313244;color:{distortion_color};padding:4px 10px;
+                            border-radius:20px;font-size:12px;">
+                    ⚠️ {distortions}
+                </span>
+            </div>
+        </div>
+        """
+    
+    html = f"""
+    <div style="font-family:sans-serif;padding:10px;">
+        <div style="background:#1e1e2e;border:2px solid {risk_color};border-radius:10px;
+                    padding:16px;margin-bottom:20px;text-align:center;">
+            <h3 style="color:{risk_color};margin:0;font-size:22px;">
+                {risk_emoji} Overall Risk Tier: {risk}
+            </h3>
+            <p style="color:#6b7280;margin:4px 0 0 0;font-size:13px;">
+                {len(data['segments'])} segments analyzed
+            </p>
+        </div>
+        <h4 style="color:#cdd6f4;margin:0 0 12px 0;">Segment Analysis</h4>
+        {segments_html}
+    </div>
+    """
+    return html
+
 with gr.Blocks(
     theme=gr.themes.Base(
         primary_hue="violet",
@@ -132,15 +188,12 @@ with gr.Blocks(
             """)
 
     with gr.Row():
-        json_output = gr.JSON(
-            label="📋 Full Analysis Output",
-            show_indices=True
-        )
+        html_output = gr.HTML(label="📋 Analysis Results")
 
     analyze_btn.click(
-        fn=run_inference_gradio,
+        fn=run_inference_html,
         inputs=text_input,
-        outputs=json_output
+        outputs=html_output
     )
 
     gr.Markdown("""
