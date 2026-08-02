@@ -1,13 +1,16 @@
 import gradio as gr
 import spaces
 import torch
+import json
 from main import (
     load_models_sync, detect_cognitive_distortions,
     TranscriptRequest, MindLensClassifier,
     MODEL_A_LABELS, MODEL_B_LABELS, device
 )
 import main as _main
+from fastapi import Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 load_models_sync()
 
@@ -65,9 +68,15 @@ def run_inference(text: str):
     overall_risk = "High" if has_high_risk else "Medium" if has_med_risk else "Low"
     return {"overall_risk_tier": overall_risk, "segments": results}
 
+# Gradio interface that wraps the GPU function
 with gr.Blocks() as demo:
     gr.Markdown("## MindLens Backend API")
     gr.Markdown("POST to `/api/analyze` for inference.")
+    # Hidden Gradio fn so ZeroGPU registers the GPU function properly
+    txt = gr.Textbox(visible=False)
+    out = gr.JSON(visible=False)
+    btn = gr.Button(visible=False)
+    btn.click(fn=run_inference, inputs=txt, outputs=out)
 
 demo.app.add_middleware(
     CORSMiddleware,
@@ -78,8 +87,11 @@ demo.app.add_middleware(
 )
 
 @demo.app.post("/api/analyze")
-async def analyze(request: TranscriptRequest):
-    return run_inference(request.text)
+async def analyze(request: Request):
+    body = await request.json()
+    text = body.get("text", "")
+    result = run_inference(text)
+    return JSONResponse(content=result)
 
 @demo.app.get("/health")
 async def health():
