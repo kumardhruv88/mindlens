@@ -37,13 +37,38 @@ export default function TranscriptAnalyzer() {
       
       setAnalysisResult(data);
       try {
-        localStorage.setItem('recent_session_analysis', JSON.stringify({
+        // Build emotion arc + distortion stats from real segments
+        const emotionVal = { 'joy': 1, 'love': 0.8, 'surprise': 0.5, 'neutral': 0, 'fear': -0.5, 'anger': -0.8, 'sadness': -1, 'happy': 1, 'anger': -0.8 };
+        const allDistortions = data.segments.flatMap(s => s.cognitive_distortion || []);
+        const distortionCounts = allDistortions.reduce((acc, d) => { acc[d] = (acc[d] || 0) + 1; return acc; }, {});
+        const dominantDistortion = Object.keys(distortionCounts).sort((a, b) => distortionCounts[b] - distortionCounts[a])[0] || 'None';
+        const conditionCounts = data.segments.reduce((acc, s) => { acc[s.condition] = (acc[s.condition] || 0) + 1; return acc; }, {});
+        const dominantCondition = Object.keys(conditionCounts).sort((a, b) => conditionCounts[b] - conditionCounts[a])[0] || 'Normal';
+        const avgCondConf = data.segments.length ? (data.segments.reduce((s, seg) => s + seg.condition_confidence, 0) / data.segments.length) : 0;
+
+        const sessionEntry = {
           id: 'TEST-001 (Recent)',
           lastSession: new Date().toISOString().split('T')[0],
           risk: data.overall_risk_tier,
           sessions: 1,
-          result: data
-        }));
+          result: data,
+          dominantDistortion,
+          dominantCondition,
+          avgCondConf,
+          emotionArc: data.segments.map((seg, i) => ({
+            index: i + 1,
+            label: `S${i + 1}`,
+            value: emotionVal[seg.emotion] ?? 0,
+            emotion: seg.emotion,
+            condition: seg.condition,
+            conditionScore: seg.condition_confidence
+          }))
+        };
+        localStorage.setItem('recent_session_analysis', JSON.stringify(sessionEntry));
+        // Also store in session history
+        const history = JSON.parse(localStorage.getItem('session_history') || '[]');
+        history.unshift({ ...sessionEntry, timestamp: Date.now() });
+        localStorage.setItem('session_history', JSON.stringify(history.slice(0, 10)));
       } catch (e) { console.error('Failed to save to localStorage', e); }
     } catch (error) {
       console.error("Backend call failed:", error);
