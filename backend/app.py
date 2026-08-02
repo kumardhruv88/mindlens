@@ -2,21 +2,20 @@ import gradio as gr
 import spaces
 import torch
 import json
+import re
 from main import (
     load_models_sync, detect_cognitive_distortions,
-    TranscriptRequest, MindLensClassifier,
     MODEL_A_LABELS, MODEL_B_LABELS, device
 )
 import main as _main
 
 load_models_sync()
 
-@spaces.GPU(duration=60)
-def run_inference(text: str) -> str:
-    import re
+# ── Core inference logic (no GPU decorator here — called from GPU-decorated wrappers) ──
+def _do_inference(text: str) -> dict:
     sentences = [s.strip() for s in re.split(r'[.!?]', text) if len(s.strip()) > 3]
     if not sentences:
-        return json.dumps({"overall_risk_tier": "Low", "segments": []})
+        return {"overall_risk_tier": "Low", "segments": []}
 
     results = []
     has_high_risk = False
@@ -31,7 +30,10 @@ def run_inference(text: str) -> str:
 
         if _main.model_a and _main.tokenizer_a:
             with torch.no_grad():
-                enc_a = _main.tokenizer_a(seg_text, return_tensors='pt', truncation=True, max_length=128, padding='max_length').to(device)
+                enc_a = _main.tokenizer_a(
+                    seg_text, return_tensors='pt', truncation=True,
+                    max_length=128, padding='max_length'
+                ).to(device)
                 logits_a = _main.model_a(enc_a['input_ids'], enc_a['attention_mask'])
                 probs_a = torch.nn.functional.softmax(logits_a, dim=1)[0]
                 conf_a, pred_a = torch.max(probs_a, dim=0)
@@ -40,7 +42,10 @@ def run_inference(text: str) -> str:
 
         if _main.model_b and _main.tokenizer_b:
             with torch.no_grad():
-                enc_b = _main.tokenizer_b(seg_text, return_tensors='pt', truncation=True, max_length=128, padding='max_length').to(device)
+                enc_b = _main.tokenizer_b(
+                    seg_text, return_tensors='pt', truncation=True,
+                    max_length=128, padding='max_length'
+                ).to(device)
                 logits_b = _main.model_b(enc_b['input_ids'], enc_b['attention_mask'])
                 probs_b = torch.nn.functional.softmax(logits_b, dim=1)[0]
                 conf_b, pred_b = torch.max(probs_b, dim=0)
@@ -63,69 +68,86 @@ def run_inference(text: str) -> str:
             has_med_risk = True
 
     overall_risk = "High" if has_high_risk else "Medium" if has_med_risk else "Low"
-    return json.dumps({"overall_risk_tier": overall_risk, "segments": results})
+    return {"overall_risk_tier": overall_risk, "segments": results}
 
-def run_inference_gradio(text: str):
-    import json
-    result_str = run_inference(text)
-    return json.loads(result_str)
 
+# ── GPU-decorated endpoint for @gradio/client (frontend) — returns JSON string ──
+@spaces.GPU(duration=60)
+def run_inference_gradio(text: str) -> str:
+    data = _do_inference(text)
+    return json.dumps(data)
+
+
+# ── GPU-decorated endpoint for Gradio UI display — returns formatted HTML ──
+@spaces.GPU(duration=60)
 def run_inference_html(text: str) -> str:
-    import json
-    result_str = run_inference(text)
-    data = json.loads(result_str)
-    
+    data = _do_inference(text)
+
     risk = data["overall_risk_tier"]
-    risk_color = {"High": "#ef4444", "Medium": "#f59e0b", "Low": "#22c55e"}[risk]
-    risk_emoji = {"High": "🔴", "Medium": "🟡", "Low": "🟢"}[risk]
-    
+    risk_colors = {"High": "#ef4444", "Medium": "#f59e0b", "Low": "#22c55e"}
+    risk_color = risk_colors.get(risk, "#6b7280")
+
     segments_html = ""
     for seg in data["segments"]:
-        conf_pct = f"{seg['condition_confidence']*100:.1f}%"
-        emo_pct = f"{seg['emotion_confidence']*100:.1f}%"
-        distortions = ", ".join(seg["cognitive_distortion"]) if seg["cognitive_distortion"] else "None"
-        distortion_color = "#ef4444" if seg["cognitive_distortion"] else "#6b7280"
-        
+        conf_pct = f"{seg['condition_confidence'] * 100:.1f}%"
+        emo_pct = f"{seg['emotion_confidence'] * 100:.1f}%"
+        distortions_list = seg.get("cognitive_distortion", [])
+        distortions = ", ".join(distortions_list) if distortions_list else "None detected"
+        distortion_bg = "rgba(239,68,68,0.15)" if distortions_list else "rgba(107,114,128,0.15)"
+        distortion_color = "#f87171" if distortions_list else "#9ca3af"
+        cond_is_risk = seg["condition"] not in ("Normal",)
+        cond_border = f"border-left: 3px solid {risk_color};" if cond_is_risk else "border-left: 3px solid #313244;"
+
         segments_html += f"""
-        <div style="background:#1e1e2e;border:1px solid #313244;border-radius:8px;
-                    padding:14px;margin-bottom:12px;">
-            <p style="color:#cdd6f4;font-size:14px;margin:0 0 10px 0;">
+        <div style="background:#1e1e2e;{cond_border}border-radius:6px;
+                    padding:14px 16px;margin-bottom:10px;">
+            <p style="color:#cdd6f4;font-size:13.5px;margin:0 0 10px 0;
+                      line-height:1.6;font-style:italic;">
                 "{seg['text']}"
             </p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <span style="background:#313244;color:#cba6f7;padding:4px 10px;
-                            border-radius:20px;font-size:12px;">
-                    🧠 {seg['condition']} ({conf_pct})
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <span style="background:rgba(203,166,247,0.15);color:#cba6f7;
+                             padding:3px 12px;border-radius:20px;font-size:11.5px;
+                             font-weight:500;border:1px solid rgba(203,166,247,0.3);">
+                    Condition: {seg['condition']} &nbsp;·&nbsp; {conf_pct}
                 </span>
-                <span style="background:#313244;color:#89dceb;padding:4px 10px;
-                            border-radius:20px;font-size:12px;">
-                    💭 {seg['emotion']} ({emo_pct})
+                <span style="background:rgba(137,220,235,0.15);color:#89dceb;
+                             padding:3px 12px;border-radius:20px;font-size:11.5px;
+                             font-weight:500;border:1px solid rgba(137,220,235,0.3);">
+                    Emotion: {seg['emotion']} &nbsp;·&nbsp; {emo_pct}
                 </span>
-                <span style="background:#313244;color:{distortion_color};padding:4px 10px;
-                            border-radius:20px;font-size:12px;">
-                    ⚠️ {distortions}
+                <span style="background:{distortion_bg};color:{distortion_color};
+                             padding:3px 12px;border-radius:20px;font-size:11.5px;
+                             font-weight:500;border:1px solid {distortion_color}33;">
+                    Distortions: {distortions}
                 </span>
             </div>
         </div>
         """
-    
-    html = f"""
-    <div style="font-family:sans-serif;padding:10px;">
-        <div style="background:#1e1e2e;border:2px solid {risk_color};border-radius:10px;
-                    padding:16px;margin-bottom:20px;text-align:center;">
-            <h3 style="color:{risk_color};margin:0;font-size:22px;">
-                {risk_emoji} Overall Risk Tier: {risk}
-            </h3>
-            <p style="color:#6b7280;margin:4px 0 0 0;font-size:13px;">
-                {len(data['segments'])} segments analyzed
-            </p>
+
+    n = len(data["segments"])
+    return f"""
+    <div style="font-family:system-ui,-apple-system,sans-serif;padding:4px 0;">
+        <div style="background:#1e1e2e;border:2px solid {risk_color};
+                    border-radius:10px;padding:18px;margin-bottom:20px;text-align:center;">
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.1em;
+                        color:#6b7280;margin-bottom:6px;">Overall Risk Assessment</div>
+            <div style="color:{risk_color};font-size:26px;font-weight:700;
+                        letter-spacing:0.02em;">{risk}</div>
+            <div style="color:#6b7280;font-size:12px;margin-top:6px;">
+                {n} segment{'s' if n != 1 else ''} analyzed
+            </div>
         </div>
-        <h4 style="color:#cdd6f4;margin:0 0 12px 0;">Segment Analysis</h4>
+        <div style="color:#9ca3af;font-size:12px;text-transform:uppercase;
+                    letter-spacing:0.08em;margin-bottom:10px;font-weight:600;">
+            Segment Breakdown
+        </div>
         {segments_html}
     </div>
     """
-    return html
 
+
+# ── Gradio UI ──
 with gr.Blocks(
     theme=gr.themes.Base(
         primary_hue="violet",
@@ -133,31 +155,27 @@ with gr.Blocks(
         neutral_hue="slate",
     ),
     css="""
-    .gradio-container { max-width: 900px !important; margin: auto; }
-    .output-box { font-family: monospace; font-size: 12px; }
+    .gradio-container { max-width: 920px !important; margin: auto; }
     footer { display: none !important; }
     """
 ) as demo:
     gr.Markdown("""
-    # 🧠 MindLens AI — Mental Health Analysis API
-    **Dual-model inference engine** | Model A: RoBERTa-base (8-class condition) | Model B: DistilBERT (6-class emotion)
-    
-    > Paste any therapy session transcript below and click **Analyze** to get 
-    > real-time condition classification, emotion detection, and cognitive distortion flags.
+    # MindLens — Mental Health Analysis API
+    Dual-model inference engine &nbsp;|&nbsp; Model A: RoBERTa-base (8-class condition) &nbsp;|&nbsp; Model B: DistilBERT (6-class emotion)
     """)
-    
+
     with gr.Row():
         with gr.Column(scale=2):
             text_input = gr.Textbox(
-                label="📝 Session Transcript",
-                placeholder="Paste transcript here... e.g. 'I feel completely hopeless. Nothing ever works out for me.'",
+                label="Session Transcript",
+                placeholder="Paste a therapy session transcript here...",
                 lines=8,
                 max_lines=20
             )
             with gr.Row():
-                clear_btn = gr.ClearButton(text_input, value="🗑️ Clear")
-                analyze_btn = gr.Button("🔍 Analyze Transcript", variant="primary", scale=2)
-            
+                clear_btn = gr.ClearButton(text_input, value="Clear")
+                analyze_btn = gr.Button("Analyze Transcript", variant="primary", scale=2)
+
             gr.Examples(
                 examples=[
                     ["I feel completely hopeless. Nothing ever works out for me. I should just give up on everything."],
@@ -165,30 +183,30 @@ with gr.Blocks(
                     ["I've been feeling sad lately but I'm trying to stay positive. Work has been stressful."],
                 ],
                 inputs=text_input,
-                label="💡 Try an Example"
+                label="Try an Example"
             )
 
         with gr.Column(scale=1):
             gr.Markdown("""
-            ### 📊 Model Info
+            ### Model Info
             **Model A — Condition**
             - Normal, Depression, Anxiety
             - Stress, Bipolar Disorder
             - Personality Disorder
             - Suicidal Ideation, Non-Suicidal Crisis
-            
+
             **Model B — Emotion**
             - Happy, Sadness, Anger
             - Fear, Love, Surprise
-            
+
             **Risk Tiers**
-            - 🟢 Low — Normal baseline
-            - 🟡 Medium — Mood disorder detected  
-            - 🔴 High — Suicidal ideation detected
+            - Low — Normal baseline
+            - Medium — Mood disorder detected
+            - High — Suicidal ideation detected
             """)
 
     with gr.Row():
-        html_output = gr.HTML(label="📋 Analysis Results")
+        html_output = gr.HTML(label="Analysis Results")
 
     analyze_btn.click(
         fn=run_inference_html,
@@ -196,10 +214,20 @@ with gr.Blocks(
         outputs=html_output
     )
 
+    # Hidden components to register run_inference_gradio as a named API endpoint
+    # so @gradio/client on the frontend can call it via "/run_inference_gradio"
+    _api_input = gr.Textbox(visible=False, elem_id="api_in")
+    _api_output = gr.Textbox(visible=False, elem_id="api_out")
+    _api_input.submit(
+        fn=run_inference_gradio,
+        inputs=_api_input,
+        outputs=_api_output,
+        api_name="run_inference_gradio"
+    )
+
     gr.Markdown("""
     ---
-    *MindLens AI | Built with RoBERTa + DistilBERT | 
-    API endpoint: `POST /run/predict` with `{"data": ["your text"]}`*
+    *MindLens AI — API: call `/run_inference_gradio` with the session transcript text*
     """)
 
 demo.launch(server_name="0.0.0.0", server_port=7860)
