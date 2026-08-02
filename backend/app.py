@@ -1,30 +1,13 @@
 import gradio as gr
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from main import app as mindlens_api
 
-# Create a root FastAPI app
-app = FastAPI()
-
-# Allow CORS for the root app as well
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# Mount our existing FastAPI backend at the root "/"
-# But to satisfy Hugging Face's Gradio requirement, we also create a dummy Gradio interface
 with gr.Blocks() as demo:
-    gr.Markdown("# MindLens API Backend")
-    gr.Markdown("The FastAPI backend is actively running. Frontend requests are handled natively.")
+    gr.Markdown("## MindLens Backend API")
+    gr.Markdown("POST to /api/analyze for inference.")
 
-# Mount Gradio at /gradio so it doesn't interfere with our /api routes
-app = gr.mount_gradio_app(app, demo, path="/gradio")
+# demo.app is Gradio's internal FastAPI instance
+# Mount our ML API onto it — single server, no port conflict
+demo.app.mount("/", mindlens_api)
 
-# Mount our actual API endpoints
-# Note: since mindlens_api has routes like /api/analyze, they will be accessible at /api/analyze
-app.mount("/", mindlens_api)
-
+# HF Spaces detects this and serves it on port 7860
+app = demo.app

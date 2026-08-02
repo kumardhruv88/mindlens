@@ -1,6 +1,6 @@
 fastapi
-uvicorn
+uvicorn[standard]
 torch
 transformers
 sentencepiece
-gradio
+gradio>=4.0.0
