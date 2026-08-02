@@ -1,4 +1,5 @@
 import gradio as gr
+import spaces
 import torch
 import json
 import re
@@ -8,14 +9,22 @@ from main import (
 )
 import main as _main
 
-# Load models to CPU at startup
+# Models load to CPU at startup (no GPU available during init on ZeroGPU)
 load_models_sync()
-print(f"Model A loaded: {_main.model_a is not None}")
-print(f"Model B loaded: {_main.model_b is not None}")
+print(f"Startup: model_a={'loaded' if _main.model_a is not None else 'FAILED'}")
+print(f"Startup: model_b={'loaded' if _main.model_b is not None else 'FAILED'}")
 
 
-def _do_inference(text: str) -> dict:
-    """Core inference on CPU — no ZeroGPU quota consumed."""
+def _do_inference(text: str, infer_device: str) -> dict:
+    """
+    Core inference. Called from @spaces.GPU functions with infer_device='cuda'.
+    Models are moved to infer_device before running so device matches tensors.
+    """
+    if _main.model_a is not None:
+        _main.model_a.to(infer_device)
+    if _main.model_b is not None:
+        _main.model_b.to(infer_device)
+
     sentences = [s.strip() for s in re.split(r'[.!?]', text) if len(s.strip()) > 3]
     if not sentences:
         return {"overall_risk_tier": "Low", "segments": []}
@@ -36,7 +45,7 @@ def _do_inference(text: str) -> dict:
                 enc_a = _main.tokenizer_a(
                     seg_text, return_tensors='pt', truncation=True,
                     max_length=128, padding='max_length'
-                )
+                ).to(infer_device)
                 logits_a = _main.model_a(enc_a['input_ids'], enc_a['attention_mask'])
                 probs_a = torch.nn.functional.softmax(logits_a, dim=1)[0]
                 conf_a, pred_a = torch.max(probs_a, dim=0)
@@ -48,7 +57,7 @@ def _do_inference(text: str) -> dict:
                 enc_b = _main.tokenizer_b(
                     seg_text, return_tensors='pt', truncation=True,
                     max_length=128, padding='max_length'
-                )
+                ).to(infer_device)
                 logits_b = _main.model_b(enc_b['input_ids'], enc_b['attention_mask'])
                 probs_b = torch.nn.functional.softmax(logits_b, dim=1)[0]
                 conf_b, pred_b = torch.max(probs_b, dim=0)
@@ -87,7 +96,11 @@ def _render_html(data: dict) -> str:
         distortions = ", ".join(distortions_list) if distortions_list else "None detected"
         distortion_bg = "rgba(239,68,68,0.15)" if distortions_list else "rgba(107,114,128,0.15)"
         distortion_color = "#f87171" if distortions_list else "#9ca3af"
-        cond_border = f"border-left:3px solid {risk_color};" if seg["condition"] != "Normal" else "border-left:3px solid #313244;"
+        cond_border = (
+            f"border-left:3px solid {risk_color};"
+            if seg["condition"] != "Normal"
+            else "border-left:3px solid #313244;"
+        )
 
         segments_html += f"""
         <div style="background:#1e1e2e;{cond_border}border-radius:6px;
@@ -138,15 +151,17 @@ def _render_html(data: dict) -> str:
     """
 
 
-# ── API endpoint for @gradio/client (frontend) — returns JSON string ──
+# ── GPU endpoint for @gradio/client (frontend) — returns JSON string ──
+@spaces.GPU(duration=60)
 def run_inference_gradio(text: str) -> str:
-    data = _do_inference(text)
+    data = _do_inference(text, "cuda")
     return json.dumps(data)
 
 
-# ── Gradio UI display endpoint — returns formatted HTML ──
+# ── GPU endpoint for Gradio UI display — returns formatted HTML ──
+@spaces.GPU(duration=60)
 def run_inference_html(text: str) -> str:
-    data = _do_inference(text)
+    data = _do_inference(text, "cuda")
     return _render_html(data)
 
 
@@ -217,8 +232,8 @@ with gr.Blocks(
         outputs=html_output
     )
 
-    # Hidden components that register run_inference_gradio as a named Gradio
-    # API endpoint so @gradio/client on the Vercel frontend can call it
+    # Hidden components register run_inference_gradio as a named Gradio API
+    # endpoint so @gradio/client on the Vercel frontend can call it
     _api_input = gr.Textbox(visible=False, elem_id="api_in")
     _api_output = gr.Textbox(visible=False, elem_id="api_out")
     _api_input.submit(
@@ -230,7 +245,7 @@ with gr.Blocks(
 
     gr.Markdown("""
     ---
-    *MindLens AI — CPU inference mode | API endpoint: `/run_inference_gradio`*
+    *MindLens AI — ZeroGPU mode | API: `/run_inference_gradio`*
     """)
 
 demo.launch(server_name="0.0.0.0", server_port=7860)

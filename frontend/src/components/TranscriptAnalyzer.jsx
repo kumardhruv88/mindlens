@@ -26,7 +26,7 @@ export default function TranscriptAnalyzer() {
     try {
       const client = await Client.connect(
         "aryan012234/mindlens-backend",
-        { hf_token: undefined }  // public space, no token needed
+        { hf_token: import.meta.env.VITE_HF_TOKEN || undefined }
       );
       
       const result = await client.predict("/run_inference_gradio", [

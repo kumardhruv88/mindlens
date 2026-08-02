@@ -53,9 +53,12 @@ device = torch.device('cpu')
 def load_models_sync():
     global model_a, tokenizer_a, model_b, tokenizer_b
     print(f"Loading models onto device: {device}")
-    models_dir = os.path.join(os.path.dirname(__file__), "models")
+    # Models are at the Space root (same directory as this file)
+    models_dir = os.path.dirname(os.path.abspath(__file__))
     model_a_path = os.path.join(models_dir, "mindlens_model_a.pt")
     model_b_path = os.path.join(models_dir, "mindlens_model_b.pt")
+    print(f"Looking for Model A at: {model_a_path} — exists: {os.path.exists(model_a_path)}")
+    print(f"Looking for Model B at: {model_b_path} — exists: {os.path.exists(model_b_path)}")
 
     try:
         print("Loading Tokenizer A...")
