@@ -3,8 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigate 
 import {
   Activity, LayoutDashboard, FileText, Users, Settings,
   ChevronDown, ChevronRight, Menu, Brain, ShieldAlert, LineChart,
-  FileOutput, HeartHandshake, Info, X, Database, Cpu, BarChart2,
-  BookOpen, ExternalLink, Github
+  FileOutput, HeartHandshake, Info
 } from 'lucide-react';
 import TranscriptAnalyzer from './components/TranscriptAnalyzer';
 import PatientsView from './components/PatientsView';
