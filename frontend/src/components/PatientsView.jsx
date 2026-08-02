@@ -1,17 +1,42 @@
-import React, { useState } from 'react';
-import { UserCircle, Calendar, Activity, AlertTriangle, ChevronRight, TrendingDown, TrendingUp, FileOutput, HeartHandshake, Download, CheckCircle2, MessageSquare } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
+import { UserCircle, Calendar, Activity, AlertTriangle, ChevronRight, TrendingDown, TrendingUp, FileOutput, HeartHandshake, Download, CheckCircle2, MessageSquare, Brain } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts';
 
 export default function PatientsView() {
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [activeTab, setActiveTab] = useState('tracker'); // 'tracker', 'summary', 'alliance'
+  const location = useLocation();
 
-  // Mock patient data
-  const patients = [
+  const [patients, setPatients] = useState([
     { id: 'PT-8941', lastSession: '2026-07-28', risk: 'Medium', sessions: 12 },
     { id: 'PT-3302', lastSession: '2026-07-30', risk: 'High', sessions: 4 },
     { id: 'PT-1109', lastSession: '2026-07-15', risk: 'Low', sessions: 28 },
-  ];
+  ]);
+
+  useEffect(() => {
+    try {
+      const recent = localStorage.getItem('recent_session_analysis');
+      if (recent) {
+        const recentData = JSON.parse(recent);
+        setPatients(prev => {
+          if (!prev.find(p => p.id === recentData.id)) {
+            return [recentData, ...prev];
+          }
+          return prev;
+        });
+      }
+    } catch (e) {}
+  }, []);
+
+  useEffect(() => {
+    if (location.state?.activeTab) {
+      setActiveTab(location.state.activeTab);
+      if (!selectedPatient) {
+        setSelectedPatient(patients[0]);
+      }
+    }
+  }, [location.state, patients]);
 
   // Mock longitudinal data
   const longitudinalData = [
@@ -44,7 +69,7 @@ export default function PatientsView() {
   return (
     <div style={{ display: 'flex', gap: '32px', height: '100%' }}>
       {/* Patient List (Sidebar) */}
-      <div className="glass-panel" style={{ width: '320px', display: 'flex', flexDirection: 'column', gap: '20px', height: 'fit-content' }}>
+      <div className="glass-panel" style={{ width: '320px', display: 'flex', flexDirection: 'column', gap: '20px', height: '100%', overflowY: 'auto' }}>
         <h2 style={{ fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '12px' }}>
           <UserCircle size={22} color="var(--accent-primary)" />
           Patient Directory

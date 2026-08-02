@@ -89,9 +89,9 @@ function Sidebar() {
               <NavItem to="/analyze" icon={FileText} label="1. Transcript Analyzer" isActive={location.pathname === '/analyze'} />
               {!isCollapsed && (
                 <div style={{ paddingLeft: '24px', display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '12px' }}>
-                   <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}><LineChart size={14}/> 2. Emotion Arc</div>
-                   <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}><ShieldAlert size={14}/> 3. Risk Signals</div>
-                   <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}><Brain size={14}/> 4. Cognitive Distortions</div>
+                   <Link to="/analyze" state={{ activeTab: 'arc' }} style={{ textDecoration: 'none', fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}><LineChart size={14}/> 2. Emotion Arc</Link>
+                   <Link to="/analyze" state={{ activeTab: 'signals' }} style={{ textDecoration: 'none', fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}><ShieldAlert size={14}/> 3. Risk Signals</Link>
+                   <Link to="/analyze" state={{ activeTab: 'distortions' }} style={{ textDecoration: 'none', fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}><Brain size={14}/> 4. Cognitive Distortions</Link>
                 </div>
               )}
             </div>
@@ -111,8 +111,8 @@ function Sidebar() {
               <NavItem to="/patients" icon={Users} label="5. Longitudinal Tracker" isActive={location.pathname === '/patients'} />
               {!isCollapsed && (
                 <div style={{ paddingLeft: '24px', display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '12px' }}>
-                   <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}><FileOutput size={14}/> 6. Summary Reports</div>
-                   <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}><HeartHandshake size={14}/> 7. Therapeutic Alliance</div>
+                   <Link to="/patients" state={{ activeTab: 'summary' }} style={{ textDecoration: 'none', fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}><FileOutput size={14}/> 6. Summary Reports</Link>
+                   <Link to="/patients" state={{ activeTab: 'alliance' }} style={{ textDecoration: 'none', fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}><HeartHandshake size={14}/> 7. Therapeutic Alliance</Link>
                 </div>
               )}
             </div>

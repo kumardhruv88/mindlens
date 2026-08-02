@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { AlertCircle, FileAudio, FileText, Send, CheckCircle2, LineChart, ShieldAlert, Brain, ChevronRight } from 'lucide-react';
 import { LineChart as RechartsLine, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
 
@@ -7,19 +8,36 @@ export default function TranscriptAnalyzer() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState(null);
   const [activeTab, setActiveTab] = useState('arc'); // 'arc', 'risk', 'distortions'
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.state?.activeTab) {
+      setActiveTab(location.state.activeTab);
+    }
+  }, [location.state]);
 
   const handleAnalyze = async () => {
     if (!transcript.trim()) return;
     setIsAnalyzing(true);
     
     try {
-      const response = await fetch('http://localhost:8000/api/analyze', {
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+      const response = await fetch(`${apiUrl}/api/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: transcript }),
       });
       const data = await response.json();
       setAnalysisResult(data);
+      try {
+        localStorage.setItem('recent_session_analysis', JSON.stringify({
+          id: 'TEST-001 (Recent)',
+          lastSession: new Date().toISOString().split('T')[0],
+          risk: data.overall_risk_tier,
+          sessions: 1,
+          result: data
+        }));
+      } catch (e) { console.error('Failed to save to localStorage', e); }
     } catch (error) {
       console.error("Error analyzing transcript:", error);
       // Fallback mock
@@ -106,6 +124,37 @@ export default function TranscriptAnalyzer() {
           
           {!analysisResult ? (
             <>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', alignSelf: 'center', marginRight: '8px' }}>Try an example:</span>
+                <button 
+                  className="btn" 
+                  style={{ padding: '4px 10px', fontSize: '0.8rem', backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-color)', borderRadius: '6px', cursor: 'pointer', color: 'var(--text-secondary)' }}
+                  onClick={() => setTranscript("I just feel completely drained all the time. Getting out of bed is exhausting. I know I should go to work and be productive, but I feel like everyone hates me there anyway. Last week my manager asked for an update on a project and I just know she thinks I'm incompetent. It's a disaster. I'm never going to get a promotion, my career is ruined. Sometimes I wish I could just disappear and not have to deal with any of this anymore. But then yesterday my sister called me to say she's having a baby, and for a few minutes I actually felt really happy and excited for her. It just doesn't last though.")}
+                >
+                  Mixed Depression (High Risk)
+                </button>
+                <button 
+                  className="btn" 
+                  style={{ padding: '4px 10px', fontSize: '0.8rem', backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-color)', borderRadius: '6px', cursor: 'pointer', color: 'var(--text-secondary)' }}
+                  onClick={() => setTranscript("I was at the grocery store yesterday and out of nowhere I couldn't breathe. My heart started pounding so fast I thought I was having a heart attack. I was terrified. I just know if I go back there it's going to happen again. I can't ever leave the house now, it's just too dangerous. Everyone was staring at me and I felt so humiliated. I should be able to do normal things like a normal person.")}
+                >
+                  Panic Disorder (High Risk)
+                </button>
+                <button 
+                  className="btn" 
+                  style={{ padding: '4px 10px', fontSize: '0.8rem', backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-color)', borderRadius: '6px', cursor: 'pointer', color: 'var(--text-secondary)' }}
+                  onClick={() => setTranscript("My partner and I had a huge fight last night. He is always ignoring me when he comes home from work. He never listens to a word I say. It makes me so furiously angry. I just screamed at him that he's a terrible husband. Now he's not talking to me, and I'm scared he's going to leave me. If he leaves me, I'll have nothing and my life will be over. I'm so sad today.")}
+                >
+                  Relationship Conflict (Med Risk)
+                </button>
+                <button 
+                  className="btn" 
+                  style={{ padding: '4px 10px', fontSize: '0.8rem', backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-color)', borderRadius: '6px', cursor: 'pointer', color: 'var(--text-secondary)' }}
+                  onClick={() => setTranscript("Work has been really busy lately and I'm feeling a bit overwhelmed. I have three deadlines coming up this week. I was a bit stressed yesterday and snapped at my coworker, which I feel bad about. But I took some time to meditate this morning and I'm feeling more grounded. I'm just going to take it one step at a time and do my best.")}
+                >
+                  General Stress (Low Risk)
+                </button>
+              </div>
               <textarea 
                 value={transcript}
                 onChange={(e) => setTranscript(e.target.value)}
@@ -214,7 +263,7 @@ export default function TranscriptAnalyzer() {
                   <p style={{ color: 'var(--text-secondary)', marginBottom: '24px', fontWeight: 300, lineHeight: 1.6 }}>
                     Tracks the progression of emotions detected by Model B across utterances. Downward trends toward negative values indicate negative affect (sadness, fear), while upward trends indicate positive affect (joy, love).
                   </p>
-                  <div style={{ flex: 1, minHeight: '300px' }}>
+                  <div style={{ width: '100%', height: '350px', marginTop: 'auto', marginBottom: 'auto' }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={getEmotionArcData()}>
                         <defs>
