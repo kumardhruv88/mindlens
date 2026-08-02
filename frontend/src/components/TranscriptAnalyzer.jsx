@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Client } from "@gradio/client";
 import { useLocation } from 'react-router-dom';
 import { AlertCircle, FileAudio, FileText, Send, CheckCircle2, LineChart, ShieldAlert, Brain, ChevronRight } from 'lucide-react';
 import { LineChart as RechartsLine, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
@@ -7,6 +8,7 @@ export default function TranscriptAnalyzer() {
   const [transcript, setTranscript] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
   const [activeTab, setActiveTab] = useState('arc'); // 'arc', 'risk', 'distortions'
   const location = useLocation();
 
@@ -19,16 +21,20 @@ export default function TranscriptAnalyzer() {
   const handleAnalyze = async () => {
     if (!transcript.trim()) return;
     setIsAnalyzing(true);
+    setErrorMsg('');
     
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-      const response = await fetch(`${apiUrl}/run/predict`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data: [transcript] }),
+      const client = await Client.connect(
+        "aryan012234/mindlens-backend",
+        { hf_token: undefined }  // public space, no token needed
+      );
+      
+      const result = await client.predict("/predict", {
+        text: transcript
       });
-      const raw = await response.json();
-      const data = JSON.parse(raw.data[0]);
+      
+      const data = JSON.parse(result.data[0]);
+      
       setAnalysisResult(data);
       try {
         localStorage.setItem('recent_session_analysis', JSON.stringify({
@@ -40,24 +46,9 @@ export default function TranscriptAnalyzer() {
         }));
       } catch (e) { console.error('Failed to save to localStorage', e); }
     } catch (error) {
-      console.error("Error analyzing transcript:", error);
-      // Fallback mock
-      setAnalysisResult({
-        overall_risk_tier: "Medium",
-        segments: transcript.split('.').filter(s => s.trim()).map(s => {
-          const text = s.trim() + '.';
-          const isSad = text.toLowerCase().includes('sad');
-          const isCatastrophic = text.toLowerCase().includes('always') || text.toLowerCase().includes('never') || text.toLowerCase().includes('ruin');
-          return {
-            text: text,
-            condition: isSad ? 'Depression' : 'Normal',
-            emotion: isSad ? 'sadness' : 'neutral',
-            condition_confidence: isSad ? 0.88 : 0.95,
-            emotion_confidence: isSad ? 0.92 : 0.85,
-            cognitive_distortion: isCatastrophic ? ['Catastrophizing', 'All-or-Nothing'] : []
-          };
-        })
-      });
+      console.error("Backend call failed:", error);
+      setErrorMsg("Analysis failed. The AI backend may be starting up (ZeroGPU cold start takes ~30s). Please try again.");
+      throw error;
     } finally {
       setIsAnalyzing(false);
     }
@@ -156,6 +147,12 @@ export default function TranscriptAnalyzer() {
                   General Stress (Low Risk)
                 </button>
               </div>
+              {errorMsg && (
+                <div style={{ padding: '12px', marginBottom: '8px', backgroundColor: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', color: '#fca5a5', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem' }}>
+                  <AlertCircle size={16} />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
               <textarea 
                 value={transcript}
                 onChange={(e) => setTranscript(e.target.value)}
@@ -181,7 +178,7 @@ export default function TranscriptAnalyzer() {
                 disabled={isAnalyzing || !transcript.trim()}
                 style={{ alignSelf: 'flex-end', opacity: (!transcript.trim() || isAnalyzing) ? 0.5 : 1, padding: '12px 24px' }}
               >
-                {isAnalyzing ? 'Running Inference...' : 'Analyze Transcript'}
+                {isAnalyzing ? 'Analyzing...' : 'Analyze Transcript'}
                 {!isAnalyzing && <Send size={18} />}
               </button>
             </>
