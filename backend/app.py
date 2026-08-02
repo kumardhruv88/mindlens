@@ -5,9 +5,8 @@ with gr.Blocks() as demo:
     gr.Markdown("## MindLens Backend API")
     gr.Markdown("POST to /api/analyze for inference.")
 
-# demo.app is Gradio's internal FastAPI instance
-# Mount our ML API onto it — single server, no port conflict
+# Mount our FastAPI ML routes onto Gradio's internal FastAPI app
 demo.app.mount("/", mindlens_api)
 
-# HF Spaces detects this and serves it on port 7860
-app = demo.app
+# CRITICAL: This line keeps the process alive on HF Spaces
+demo.launch(server_name="0.0.0.0", server_port=7860)
