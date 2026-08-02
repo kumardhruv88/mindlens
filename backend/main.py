@@ -65,7 +65,7 @@ model_a = None
 tokenizer_a = None
 model_b = None
 tokenizer_b = None
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+device = torch.device('cpu')
 
 @app.on_event("startup")
 async def load_models():
