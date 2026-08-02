@@ -5,14 +5,26 @@ import json
 import re
 from main import (
     load_models_sync, detect_cognitive_distortions,
-    MODEL_A_LABELS, MODEL_B_LABELS, device
+    MODEL_A_LABELS, MODEL_B_LABELS
 )
 import main as _main
 
+# Models are loaded to CPU at startup (no GPU available during init on ZeroGPU)
 load_models_sync()
 
-# ── Core inference logic (no GPU decorator here — called from GPU-decorated wrappers) ──
-def _do_inference(text: str) -> dict:
+
+def _do_inference(text: str, infer_device: str) -> dict:
+    """
+    Core inference. infer_device should be 'cuda' when called from
+    inside a @spaces.GPU function, 'cpu' otherwise.
+    Models are moved to infer_device here so they match tensor device.
+    """
+    # Move models to the correct device for this call
+    if _main.model_a:
+        _main.model_a.to(infer_device)
+    if _main.model_b:
+        _main.model_b.to(infer_device)
+
     sentences = [s.strip() for s in re.split(r'[.!?]', text) if len(s.strip()) > 3]
     if not sentences:
         return {"overall_risk_tier": "Low", "segments": []}
@@ -33,7 +45,7 @@ def _do_inference(text: str) -> dict:
                 enc_a = _main.tokenizer_a(
                     seg_text, return_tensors='pt', truncation=True,
                     max_length=128, padding='max_length'
-                ).to(device)
+                ).to(infer_device)
                 logits_a = _main.model_a(enc_a['input_ids'], enc_a['attention_mask'])
                 probs_a = torch.nn.functional.softmax(logits_a, dim=1)[0]
                 conf_a, pred_a = torch.max(probs_a, dim=0)
@@ -45,7 +57,7 @@ def _do_inference(text: str) -> dict:
                 enc_b = _main.tokenizer_b(
                     seg_text, return_tensors='pt', truncation=True,
                     max_length=128, padding='max_length'
-                ).to(device)
+                ).to(infer_device)
                 logits_b = _main.model_b(enc_b['input_ids'], enc_b['attention_mask'])
                 probs_b = torch.nn.functional.softmax(logits_b, dim=1)[0]
                 conf_b, pred_b = torch.max(probs_b, dim=0)
@@ -71,18 +83,7 @@ def _do_inference(text: str) -> dict:
     return {"overall_risk_tier": overall_risk, "segments": results}
 
 
-# ── GPU-decorated endpoint for @gradio/client (frontend) — returns JSON string ──
-@spaces.GPU(duration=60)
-def run_inference_gradio(text: str) -> str:
-    data = _do_inference(text)
-    return json.dumps(data)
-
-
-# ── GPU-decorated endpoint for Gradio UI display — returns formatted HTML ──
-@spaces.GPU(duration=60)
-def run_inference_html(text: str) -> str:
-    data = _do_inference(text)
-
+def _render_html(data: dict) -> str:
     risk = data["overall_risk_tier"]
     risk_colors = {"High": "#ef4444", "Medium": "#f59e0b", "Low": "#22c55e"}
     risk_color = risk_colors.get(risk, "#6b7280")
@@ -95,26 +96,25 @@ def run_inference_html(text: str) -> str:
         distortions = ", ".join(distortions_list) if distortions_list else "None detected"
         distortion_bg = "rgba(239,68,68,0.15)" if distortions_list else "rgba(107,114,128,0.15)"
         distortion_color = "#f87171" if distortions_list else "#9ca3af"
-        cond_is_risk = seg["condition"] not in ("Normal",)
-        cond_border = f"border-left: 3px solid {risk_color};" if cond_is_risk else "border-left: 3px solid #313244;"
+        cond_border = f"border-left:3px solid {risk_color};" if seg["condition"] != "Normal" else "border-left:3px solid #313244;"
 
         segments_html += f"""
         <div style="background:#1e1e2e;{cond_border}border-radius:6px;
                     padding:14px 16px;margin-bottom:10px;">
             <p style="color:#cdd6f4;font-size:13.5px;margin:0 0 10px 0;
                       line-height:1.6;font-style:italic;">
-                "{seg['text']}"
+                &ldquo;{seg['text']}&rdquo;
             </p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 <span style="background:rgba(203,166,247,0.15);color:#cba6f7;
                              padding:3px 12px;border-radius:20px;font-size:11.5px;
                              font-weight:500;border:1px solid rgba(203,166,247,0.3);">
-                    Condition: {seg['condition']} &nbsp;·&nbsp; {conf_pct}
+                    Condition: {seg['condition']} &nbsp;&middot;&nbsp; {conf_pct}
                 </span>
                 <span style="background:rgba(137,220,235,0.15);color:#89dceb;
                              padding:3px 12px;border-radius:20px;font-size:11.5px;
                              font-weight:500;border:1px solid rgba(137,220,235,0.3);">
-                    Emotion: {seg['emotion']} &nbsp;·&nbsp; {emo_pct}
+                    Emotion: {seg['emotion']} &nbsp;&middot;&nbsp; {emo_pct}
                 </span>
                 <span style="background:{distortion_bg};color:{distortion_color};
                              padding:3px 12px;border-radius:20px;font-size:11.5px;
@@ -145,6 +145,20 @@ def run_inference_html(text: str) -> str:
         {segments_html}
     </div>
     """
+
+
+# ── GPU-decorated endpoint for @gradio/client (frontend) — returns JSON string ──
+@spaces.GPU(duration=60)
+def run_inference_gradio(text: str) -> str:
+    data = _do_inference(text, "cuda")
+    return json.dumps(data)
+
+
+# ── GPU-decorated endpoint for Gradio UI display — returns formatted HTML ──
+@spaces.GPU(duration=60)
+def run_inference_html(text: str) -> str:
+    data = _do_inference(text, "cuda")
+    return _render_html(data)
 
 
 # ── Gradio UI ──
@@ -214,8 +228,8 @@ with gr.Blocks(
         outputs=html_output
     )
 
-    # Hidden components to register run_inference_gradio as a named API endpoint
-    # so @gradio/client on the frontend can call it via "/run_inference_gradio"
+    # Hidden components that register run_inference_gradio as a named
+    # Gradio API endpoint so @gradio/client on the frontend can reach it
     _api_input = gr.Textbox(visible=False, elem_id="api_in")
     _api_output = gr.Textbox(visible=False, elem_id="api_out")
     _api_input.submit(
