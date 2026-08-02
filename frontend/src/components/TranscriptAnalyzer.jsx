@@ -22,12 +22,13 @@ export default function TranscriptAnalyzer() {
     
     try {
       const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-      const response = await fetch(`${apiUrl}/api/analyze`, {
+      const response = await fetch(`${apiUrl}/run/predict`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: transcript }),
+        body: JSON.stringify({ data: [transcript] }),
       });
-      const data = await response.json();
+      const raw = await response.json();
+      const data = JSON.parse(raw.data[0]);
       setAnalysisResult(data);
       try {
         localStorage.setItem('recent_session_analysis', JSON.stringify({
