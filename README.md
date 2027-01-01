@@ -1,118 +1,83 @@
-# MindLens — Clinical NLP for Mental Health Session Analysis
+# MindLens
 
-<div align="center">
+An AI wellbeing companion you can talk to in your own language, with a workspace for clinicians.
 
-![MindLens](https://img.shields.io/badge/MindLens-Clinical_NLP-818cf8?style=for-the-badge&logo=huggingface)
-![Python](https://img.shields.io/badge/Python-3.12-3776ab?style=for-the-badge&logo=python)
-![PyTorch](https://img.shields.io/badge/PyTorch-2.x-ee4c2c?style=for-the-badge&logo=pytorch)
-![HuggingFace](https://img.shields.io/badge/HuggingFace-ZeroGPU-ffd21e?style=for-the-badge&logo=huggingface)
-![Vercel](https://img.shields.io/badge/Frontend-Vercel-000?style=for-the-badge&logo=vercel)
+Asha listens, works out which language you are speaking, and answers aloud. Asha can open breathing, grounding and thought exercises during a talk, and prepares a draft note for a clinician to check.
 
-**A dual-model transformer system for real-time mental health condition detection, emotion tracking, and cognitive distortion analysis in therapy session transcripts.**
+> MindLens is not a medical device and not a therapist. It has not been clinically tested. In India call Tele MANAS on 14416, or 112 in an emergency.
 
-[🤗 Live Backend Space](https://huggingface.co/spaces/aryan012234/mindlens-backend) · [🌐 Live Frontend](https://mindlens-omega.vercel.app) · [📓 Training Notebook](notebooks/mindlens-clinical-nlp-training.ipynb)
+[Live site](https://mindlens-omega.vercel.app) | [Backend Space](https://huggingface.co/spaces/aryan012234/mindlens-backend) | [Features and roadmap](docs/FEATURES.md)
 
-</div>
-
----
-
-## Overview
-
-MindLens runs two fine-tuned transformer models in parallel on per-sentence segments of a therapy transcript:
-
-| Model | Backbone | Task | Classes | Params |
-|-------|----------|------|---------|--------|
-| **Model A** | RoBERTa-base | Mental health condition classifier | 8 | 125M |
-| **Model B** | DistilBERT-base-uncased | Session emotion tracker | 6 | 66M |
-
-Results are aggregated into an overall **risk tier** (Low / Medium / High), a session **Emotion Arc**, **Cognitive Distortion** flags, and longitudinal tracking across sessions.
-
----
-
-## Architecture
+## How a turn works
 
 ```
-  Input Transcript
-        │
-        ▼
-  ┌─────────────────────────────────────────────────────┐
-  │  Sentence Segmentation  (split on . ! ?)            │
-  └────────────────────────┬────────────────────────────┘
-                           │
-              ┌────────────┴────────────┐
-              ▼                         ▼
-   ┌──────────────────┐      ┌──────────────────────┐
-   │  MODEL A         │      │  MODEL B             │
-   │  RoBERTa-base    │      │  DistilBERT-uncased  │
-   │  125M params     │      │  66M params          │
-   │                  │      │                      │
-   │  Tokenizer →     │      │  Tokenizer →         │
-   │  [CLS]+tokens    │      │  [CLS]+tokens        │
-   │  pooler_output   │      │  last_hidden[:,0]    │
-   │  768-dim         │      │  768-dim             │
-   │                  │      │                      │
-   │  Classification  │      │  Classification      │
-   │  Head (8-class)  │      │  Head (6-class)      │
-   └────────┬─────────┘      └──────────┬───────────┘
-            │                           │
-            └─────────────┬─────────────┘
-                          ▼
-             ┌────────────────────────┐
-             │  Cognitive Distortion  │
-             │  Lexicon Matcher       │
-             │  (rule-based CBT)      │
-             └────────────┬───────────┘
-                          ▼
-             ┌────────────────────────┐
-             │  Risk Tier Aggregator  │
-             │  Low / Medium / High   │
-             └────────────────────────┘
+voice ─► Whisper: language + text ─┐
+typed text ────────────────────────┴─► safety rules ─► crisis? ─► fixed wording + helpline
+                                            │ no
+                                            ▼
+                       language model: reply, risk, mood, one action, memory
+                                            │
+                         safety rules again on the English translation
+                                            ▼
+                        reply on screen ─► Kokoro or device voice
 ```
 
-### Classification Head (shared architecture for both models)
+The two models trained for this project (RoBERTa for condition patterns, DistilBERT for emotion) analyse transcripts for clinicians. They are not used for safety, because they miss plain crisis statements.
 
-```python
-nn.Sequential(
-    nn.Dropout(0.3),
-    nn.Linear(768, 512),
-    nn.GELU(),
-    nn.Dropout(0.2),
-    nn.Linear(512, num_classes)  # 8 for Model A, 6 for Model B
-)
+## Run it locally
+
+Backend (Python 3.12). Put `mindlens_model_a.pt` and `mindlens_model_b.pt` in `backend/models/`.
+
+```bash
+cd backend
+pip install -r requirements.txt
+python app.py
 ```
 
-- **Pooling — Model A (RoBERTa):** `outputs.pooler_output` (768-dim)
-- **Pooling — Model B (DistilBERT):** `outputs.last_hidden_state[:, 0]` (768-dim, no pooler)
+Set at least one language model first. `backend/.env.example` lists every variable; export them in your shell. The fully private option is [Ollama](https://ollama.com):
 
----
+```bash
+ollama pull qwen3:8b
+export LOCAL_LLM_URL=http://localhost:11434/v1 MINDLENS_PRIVATE=1
+```
 
-## Model Output Labels
+Without a language model the app still runs, but Asha can only say that she cannot answer. Speech models (about 1 GB) download on first start.
 
-### Model A — Condition Classifier (8 classes)
+Frontend:
 
-| ID | Label | Risk Level |
-|----|-------|-----------|
-| 0 | Normal | Low |
-| 1 | Depression | Medium |
-| 2 | Anxiety | Medium |
-| 3 | Stress | Medium |
-| 4 | Bipolar Disorder | Medium |
-| 5 | Personality Disorder | Medium |
-| 6 | **Suicidal Ideation** | **High** |
-| 7 | Non-Suicidal Crisis | Medium |
+```bash
+cd frontend
+npm install
+echo VITE_BACKEND=http://localhost:7860 > .env
+npm run dev
+```
 
-### Model B — Emotion Tracker (6 classes)
+Never put a token in a `VITE_` variable. Vite publishes those values in the site's JavaScript.
 
-| ID | Label | Valence |
-|----|-------|---------|
-| 0 | Happy | +1.0 |
-| 1 | Sadness | -1.0 |
-| 2 | Anger | -0.8 |
-| 3 | Fear | -0.5 |
-| 4 | Love | +0.8 |
-| 5 | Surprise | +0.5 |
+Tests: `cd backend && python -m pytest tests`
 
----
+## Deploy
+
+1. In the Space settings, add `GEMINI_API_KEY` or `GROQ_API_KEY` as a secret.
+2. Upload `app.py`, `main.py`, `requirements.txt` and the `companion/` folder to the Space. The model files there stay as they are.
+3. Push to GitHub, and Vercel builds `frontend/`. Deploy the Space first, because the new site needs its new endpoints.
+
+## API
+
+Named Gradio endpoints. Each takes and returns a JSON string, except the first, which takes plain text.
+
+| Endpoint | Purpose |
+|---|---|
+| `/run_inference_gradio` | Analyse a transcript |
+| `/chat` | One conversation turn |
+| `/transcribe` | Speech to text with language detection |
+| `/speak` | Text to speech |
+| `/summarise` | Draft clinician note |
+| `/status` | What this deployment can do |
+
+## Privacy
+
+Talks, moods, scores and plans are kept in the browser, unencrypted, and can be exported or deleted in settings. The server does not store them. With hosted language models, messages leave the server, and free tiers may train on them. Use `MINDLENS_PRIVATE=1` for real patients.
 
 ## Training Datasets
 
@@ -180,133 +145,11 @@ criterion = nn.CrossEntropyLoss(weight=torch.tensor(weights).to(device))
 
 | Model | Backbone | Val Accuracy | Epochs | Samples |
 |-------|----------|-------------|--------|---------|
-| Model A | RoBERTa-base | ~87% | 3 | ~127K train |
-| Model B | DistilBERT | ~91% | 4 | ~17K train |
+| Model A | RoBERTa-base | 91.68% | 3 | ~127K train |
+| Model B | DistilBERT | 93.46% | 4 | ~17K train |
 
-Training curves are available in [`notebooks/mindlens_training_curves.png`](notebooks/mindlens_training_curves.png).
+These are validation figures on social media posts. No test-set results were saved, and performance on spoken sentences is much weaker: see [docs/FEATURES.md](docs/FEATURES.md#7-machine-learning).
 
----
+Training curves (kept outside this repository): `notebooks/mindlens_training_curves.png`.
 
-## Cognitive Distortion Lexicon
-
-Beyond the neural models, a rule-based CBT lexicon flags three distortion patterns per utterance:
-
-| Distortion | Trigger Words |
-|-----------|---------------|
-| **Catastrophizing** | always, never, ruined, disaster, terrible, worst, everyone hates, no one |
-| **Mind Reading** | they think, he thinks, she thinks, they hate, probably thinks |
-| **Should Statements** | should, must, ought to, have to |
-
----
-
-## Project Structure
-
-```
-mindlens/
-├── backend/
-│   ├── app.py              # Gradio app — ZeroGPU inference endpoints
-│   ├── main.py             # Model architecture, loading, and inference logic
-│   └── requirements.txt
-│
-├── frontend/
-│   └── src/
-│       ├── App.jsx                          # Router, sidebar
-│       ├── index.css                        # Design tokens, typography
-│       └── components/
-│           ├── Dashboard.jsx               # Live aggregate analytics
-│           ├── TranscriptAnalyzer.jsx      # Main analysis UI
-│           ├── PatientsView.jsx            # Longitudinal tracker
-│           ├── AboutPage.jsx               # Project documentation
-│           └── SettingsPage.jsx            # User preferences
-│
-└── notebooks/
-    ├── mindlens-clinical-nlp-training.ipynb   # Full training pipeline
-    ├── mindlens_eda.png                        # EDA dashboard
-    ├── mindlens_merged_corpus.png              # Corpus distribution
-    └── mindlens_training_curves.png            # Loss/accuracy curves
-```
-
----
-
-## API
-
-The backend exposes a Gradio API endpoint callable via `@gradio/client`:
-
-```javascript
-import { Client } from "@gradio/client";
-
-const client = await Client.connect("aryan012234/mindlens-backend");
-const result = await client.predict("/run_inference_gradio", [transcriptText]);
-const data = JSON.parse(result.data[0]);
-// data.overall_risk_tier → "Low" | "Medium" | "High"
-// data.segments[] → per-sentence condition, emotion, confidence, distortions
-```
-
-### Response Schema
-
-```json
-{
-  "overall_risk_tier": "Medium",
-  "segments": [
-    {
-      "text": "I feel hopeless every day.",
-      "condition": "Depression",
-      "condition_confidence": 0.87,
-      "emotion": "sadness",
-      "emotion_confidence": 0.94,
-      "cognitive_distortion": ["Catastrophizing"]
-    }
-  ]
-}
-```
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| ML Models | PyTorch 2.x, HuggingFace Transformers |
-| Backbones | RoBERTa-base, DistilBERT-base-uncased |
-| Backend | Gradio 4.x, HuggingFace ZeroGPU |
-| Frontend | React 18, Vite, Recharts |
-| API Client | @gradio/client |
-| Deployment | Vercel (frontend), HuggingFace Spaces (backend) |
-| Training | Kaggle Notebooks, scikit-learn, pandas |
-
----
-
-## Local Development
-
-### Backend
-
-```bash
-cd backend
-pip install -r requirements.txt
-python app.py
-```
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Add a `.env` file in `frontend/`:
-```
-VITE_HF_TOKEN=hf_your_read_token_here
-```
-
----
-
-## License
-
-MIT — see [LICENSE](LICENSE) for details.
-
----
-
-<div align="center">
-Built by <a href="https://github.com/kumardhruv88">Dhruv Kumar</a> · Trained on Kaggle · Deployed on HuggingFace + Vercel
-</div>
+Built by [Dhruv Kumar](https://github.com/kumardhruv88)
