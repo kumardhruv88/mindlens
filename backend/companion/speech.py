@@ -7,6 +7,7 @@ from pathlib import Path
 
 import httpx
 
+from . import delivery
 from .language import CODES
 from .llm import private_mode
 
@@ -129,17 +130,27 @@ def transcribe(audio_base64: str, language: str = "") -> dict:
     return result
 
 
-def speak(text: str, language: str = "en", pace: float = 0.95) -> dict:
-    """Return MP3 audio, or supported=False so the browser can use its own voice."""
+def speak(text: str, language: str = "en", pace: float = 1, tone: str = delivery.DEFAULT) -> dict:
+    """Return MP3 audio, or supported=False so the browser can use its own voice.
+
+    Runs on the CPU, so it has no daily limit. Tones change its speed, loudness and pauses.
+    """
     text = (text or "").strip()[:MAX_SPEECH_CHARS]
     if not text or language not in VOICES:
         return {"supported": False, "audio": ""}
     import soundfile
+    from .voice import finish
+    tone = tone if tone in delivery.TONES else delivery.DEFAULT
     voice, code = VOICES[language]
-    samples, rate = _get_kokoro().create(text, voice=voice, speed=max(0.75, min(1.2, float(pace))), lang=code)
+    # Kokoro and finish() both work at 24 kHz.
+    samples, rate = _get_kokoro().create(delivery.readable(text), voice=voice, speed=1.0, lang=code)
+    samples = finish(samples, tone, float(pace))
+    if not len(samples):
+        return {"supported": False, "audio": ""}
     buffer = io.BytesIO()
     soundfile.write(buffer, samples, rate, format="MP3")
-    return {"supported": True, "audio": base64.b64encode(buffer.getvalue()).decode(), "engine": "kokoro"}
+    return {"supported": True, "audio": base64.b64encode(buffer.getvalue()).decode(), "engine": "kokoro",
+            "pause": delivery.TONES[tone]["pause"]}
 
 
 def warm_up():

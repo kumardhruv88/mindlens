@@ -146,3 +146,20 @@ def test_helplines_are_spoken_digit_by_digit():
     assert "1, 4, 4, 1, 6" in delivery.readable("Call 14416 now")
     assert "1, 1, 2" in delivery.readable("112 पर कॉल करें")
     assert delivery.readable("In 2019 [laughs]") == "In 2019 laughs"
+
+
+def test_backup_voice_follows_the_tone(monkeypatch):
+    import numpy as np
+    from companion import speech
+    heard = []
+
+    class Fake:
+        def create(self, text, **_):
+            heard.append(text)
+            return np.sin(np.arange(24000) * 0.05).astype(np.float32) * 0.3, 24000
+
+    monkeypatch.setattr(speech, "_get_kokoro", Fake)
+    calm, curious = speech.speak("Call 14416", "en", 1, "calm"), speech.speak("Hello", "en", 1, "curious")
+    assert calm["supported"] and calm["audio"] and calm["pause"] > curious["pause"]
+    assert "1, 4, 4, 1, 6" in heard[0]
+    assert speech.speak("Hello", "en", 1, "angry")["supported"]

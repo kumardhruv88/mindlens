@@ -90,9 +90,10 @@ def transcribe(payload: str) -> str:
 
 
 def speak(payload: str) -> str:
-    """Text to speech. Payload: text, language, pace."""
+    """Simpler speech with no daily limit. Payload: text, language, pace, tone."""
     data = json.loads(payload)
-    return json.dumps(speech.speak(data.get("text", ""), data.get("language", "en"), data.get("pace", 0.95)))
+    return json.dumps(speech.speak(
+        data.get("text", ""), data.get("language", "en"), data.get("pace") or 1, data.get("tone") or delivery.DEFAULT))
 
 
 def perform(payload: str) -> str:  # a generator; Gradio reads the annotation as the type of each item
