@@ -6,13 +6,15 @@ const LEGACY = ['session_history', 'recent_session_analysis', 'mindlens_prefs', 
 const EMPTY = {
   consent: null,
   profile: { name: '', memory: [] },
-  settings: { region: 'IN', listen: 'auto', recogniser: 'server', voice: 'auto', pace: 0.95, remember: true, interrupt: false },
+  settings: { region: 'IN', listen: 'auto', recogniser: 'server', voice: 'vaidehi', pace: 1, remember: true, interrupt: false },
   moods: [], checkins: [], thoughts: [], activities: [], sessions: [], analyses: [], plan: {},
 };
 
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) || {};
+    // Before the expressive voice these held 'auto' or 'server', and the default pace was 0.95.
+    if (['auto', 'server'].includes(saved.settings?.voice)) Object.assign(saved.settings, { voice: 'vaidehi', pace: 1 });
     return {
       ...EMPTY, ...saved,
       profile: { ...EMPTY.profile, ...saved.profile },

@@ -13,6 +13,11 @@ export const LANGUAGES = [
 ];
 export const language = (code) => LANGUAGES.find((l) => l.code === code);
 
+/** Voices Asha can use. Previews are in public/voice. */
+export const VOICES = [
+  ['vaidehi', 'Calm and gentle'], ['jahnavi', 'Warm and friendly'], ['nivedita', 'Natural and conversational'], ['malini', 'Mature and steady'],
+];
+
 export function opening(code) {
   if (code === 'hi') return 'नमस्ते, मैं आशा हूँ। मैं एक एआई साथी हूँ, इंसान नहीं। आराम से बताइए, आज आप कैसा महसूस कर रहे हैं?';
   const match = language(code);
