@@ -28,7 +28,36 @@ async function call(endpoint, args, ms = 90_000) {
   return withTimeout(run(), ms);
 }
 
+/**
+ * Speak lines with the expressive voice. Returns next(), which resolves to
+ * { audio, pause } for each line in order and null at the end, and cancel().
+ */
+function perform(lines, language, voice, pace) {
+  let job;
+  let cancelled = false;
+  async function* parts() {
+    const client = await connect();
+    if (cancelled) return;
+    job = client.submit('/perform', [JSON.stringify({ lines, language, voice, pace })]);
+    for await (const event of job) {
+      if (event.type === 'status' && event.stage === 'error') throw new Error('voice');
+      if (event.type !== 'data') continue;
+      const part = JSON.parse(event.data[0]);
+      if (!part.supported) throw new Error('voice');
+      yield part;
+      if (part.index === lines.length - 1) return;
+    }
+    throw new Error('voice'); // ended before the last line
+  }
+  const stream = parts();
+  return {
+    next: async (ms) => { const { value, done } = await withTimeout(stream.next(), ms); return done ? null : value; },
+    cancel: () => { cancelled = true; job?.cancel?.().catch?.(() => {}); },
+  };
+}
+
 export const api = {
+  perform,
   chat: (payload) => call('/chat', [JSON.stringify(payload)]),
   transcribe: (audio, language) => call('/transcribe', [JSON.stringify({ audio, language })]),
   speak: (text, language, pace) => call('/speak', [JSON.stringify({ text, language, pace })], 30_000),

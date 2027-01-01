@@ -2,9 +2,12 @@ import { api } from './api';
 import { language } from './content';
 
 const TICK = 50;
-const SILENCE_MS = 1200;
+const SILENCE_MS = 1500; // people pause to think
 const MIN_SPEECH_MS = 250;
 const MAX_TURN_MS = 60_000;
+const EXPRESSIVE = ['as', 'bn', 'en', 'gu', 'hi', 'kn', 'ml', 'mr', 'or', 'pa', 'ta', 'te'];
+const VOICE_START_MS = 25_000; // the first line can wait for a GPU
+const VOICE_NEXT_MS = 15_000;
 
 const toBase64 = (blob) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -51,7 +54,7 @@ export const recogniserSupported = () => Boolean(window.SpeechRecognition || win
 
 /**
  * Hands-free conversation: listens, notices when the person stops, and plays replies.
- * Phases: idle, listening, hearing, transcribing, speaking.
+ * Phases: idle, listening, hearing, transcribing, preparing, speaking.
  */
 export class Voice {
   constructor({ onPhase, onUtterance, onError, getSettings, getLanguage }) {
@@ -221,46 +224,106 @@ export class Voice {
     this.loudMs = 0;
     try { this.node?.stop(); } catch { /* already finished */ }
     this.node = this.out = null;
+    this.speech?.cancel();
+    this.speech = null;
     window.speechSynthesis?.cancel();
     this.release?.();
     this.release = null;
   }
 
-  /** Speak a reply. Resolves true if it finished, false if it was interrupted. */
-  async speak(text, code = 'en') {
+  /**
+   * Speak a reply. `said` is text, or lines of { text, tone } from the agent.
+   * Resolves true if it finished, false if it was interrupted.
+   *
+   * The expressive voice comes first. If it is busy, out of its daily allowance
+   * or does not know the language, the remaining lines use a simpler voice.
+   */
+  async speak(said, code = 'en') {
     if (this.disposed) return false;
     this.cancelSpeech();
     this.cancelCapture();
     const id = this.playback;
-    const { voice: preference, pace } = this.getSettings();
+    const { voice, pace } = this.getSettings();
     const base = code.split('-')[0];
+    const lines = Array.isArray(said) && said.length ? said : splitSentences(String(said)).map((text) => ({ text }));
+    this.level = 0;
+    this.setPhase('preparing');
+
+    let done = 0;
+    if (voice !== 'browser' && EXPRESSIVE.includes(base)) {
+      const speech = (this.speech = api.perform(lines, base, voice, pace));
+      try {
+        let coming = speech.next(VOICE_START_MS);
+        for (;;) {
+          const part = await coming;
+          if (id !== this.playback) return false;
+          if (!part) return true;
+          this.setPhase('speaking');
+          coming = speech.next(VOICE_NEXT_MS);
+          coming.catch(() => {}); // handled when it is awaited above
+          if (part.audio && !await this.playAudio(part.audio)) return false;
+          done = part.index + 1;
+          if (done < lines.length && !await this.rest(part.pause)) return false;
+        }
+      } catch {
+        if (id !== this.playback) return false;
+        speech.cancel();
+        console.warn('The expressive voice is not available right now. Using a simpler one.');
+      }
+    }
+    if (done >= lines.length) return true;
+    return this.speakSimply(lines.slice(done).map((l) => l.text), base, pace, voice === 'browser', id);
+  }
+
+  /** Play one of the recordings in public/voice. Resolves true, or false if interrupted or missing. */
+  async playRecording(name) {
+    if (this.disposed) return false;
+    this.cancelSpeech();
+    this.cancelCapture();
+    const id = this.playback;
+    const response = await fetch(`/voice/${name}.mp3`);
+    if (!response.ok) throw new Error('missing');
+    const audio = await toBase64(await response.blob());
+    if (id !== this.playback) return false;
+    this.setPhase('speaking');
+    return this.playAudio(audio);
+  }
+
+  async speakSimply(sentences, base, pace, onDevice, id) {
     const local = await findVoice(base);
     if (id !== this.playback) return false;
-    const useBrowser = preference === 'browser' || (preference === 'auto' && isNatural(local));
     this.setPhase('speaking');
-
-    const sentences = splitSentences(text);
     const fetchAudio = (i) => (i < sentences.length
-      ? api.speak(sentences[i], base, pace).then((r) => (r.supported ? r.audio : null)).catch(() => null)
+      ? api.speak(sentences[i], base, 0.95 * pace).then((r) => (r.supported ? r.audio : null)).catch(() => null)
       : null);
-    let pending = useBrowser ? null : fetchAudio(0);
-    let silent = false;
+    let pending = onDevice || isNatural(local) ? null : fetchAudio(0);
     for (let i = 0; i < sentences.length; i += 1) {
       const audio = await pending;
       if (id !== this.playback) return false;
       pending = audio ? fetchAudio(i + 1) : null; // prepare the next sentence while this one plays
       const played = audio ? await this.playAudio(audio) : await this.playBrowser(sentences[i], local, pace);
       if (id !== this.playback) return false;
-      if (!played) { silent = true; break; }
+      if (!played) {
+        this.onError('There is no voice for this language on this device, so the reply is shown as text.');
+        break;
+      }
     }
-    if (silent) this.onError('There is no voice for this language on this device, so the reply is shown as text.');
     return true;
   }
 
+  /** The silence between two sentences. Resolves false if interrupted. */
+  rest(ms) {
+    const id = this.playback;
+    this.level = 0;
+    return new Promise((resolve) => { setTimeout(() => resolve(id === this.playback), ms); });
+  }
+
   async playAudio(base64) {
+    const id = this.playback;
     await this.openAudio();
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     const buffer = await this.context.decodeAudioData(bytes.buffer);
+    if (id !== this.playback) return false;
     return new Promise((resolve) => {
       const node = this.context.createBufferSource();
       node.buffer = buffer;
