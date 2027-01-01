@@ -118,3 +118,16 @@ def test_turns_alternate_for_chat_templates():
         {"role": "system", "content": "a"}, {"role": "system", "content": "b"}, {"role": "assistant", "content": "hi"},
         {"role": "user", "content": "1"}, {"role": "user", "content": "2"}, {"role": "assistant", "content": "3"}, {"role": "user", "content": "4"}])]
     assert roles == ["system", "user", "assistant", "user"]
+
+
+def test_hinglish_always_gets_devanagari_speech(monkeypatch):
+    def chat_json(messages, required, temperature=0.6):
+        return ({"spoken": "कैसे हैं आप?"} if required == "spoken" else {"reply": "Kaise hain aap?", "language": "hi-Latn"}), "fake"
+    monkeypatch.setattr(agent, "chat_json", chat_json)
+    assert agent.respond("main theek nahi hoon yaar")["spoken"] == "कैसे हैं आप?"
+
+
+def test_screen_and_voice_use_the_same_language(monkeypatch):
+    fake(monkeypatch, reply="You sound scared.", spoken="பயமா இருக்கா?", language="ta")
+    out = agent.respond("எனக்கு பயமா இருக்கு")
+    assert out["reply"] == out["spoken"] == "பயமா இருக்கா?"
