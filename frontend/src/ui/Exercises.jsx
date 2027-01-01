@@ -10,6 +10,14 @@ const Done = ({ children, onDone }) => (
   </div>
 );
 
+const MOUTHS = ['M8.500 16.600c2-2.600 5-2.600 7 0', 'M8.700 16c2-1.500 4.600-1.500 6.600 0', 'M8.700 15.500h6.600', 'M8.700 14.800c2 1.600 4.600 1.600 6.600 0', 'M8.300 14.200c1.800 3.300 5.600 3.300 7.400 0'];
+/** A simple face for a mood from 1 (very low) to 5 (very good). */
+export const MoodFace = ({ value, className }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="9.500" /><circle cx="9" cy="10" r="1.100" fill="currentColor" stroke="none" /><circle cx="15" cy="10" r="1.100" fill="currentColor" stroke="none" /><path d={MOUTHS[value - 1]} />
+  </svg>
+);
+
 const BREATH = [{ name: 'Breathe in', seconds: 4 }, { name: 'Hold softly', seconds: 2 }, { name: 'Breathe out', seconds: 6 }];
 const ROUNDS = 10;
 
@@ -31,7 +39,7 @@ function Breathing({ onDone }) {
   return (
     <div className="breathing">
       <div className="vessel">
-        <div className="tide" style={{ transform: `translateY(${full ? 12 : 82}%)`, transitionDuration: `${running ? part.seconds : 1}s` }} />
+        <div className="tide" style={{ transform: `scale(${full ? 0.86 : 0.5})`, transitionDuration: `${running ? part.seconds : 1}s` }} />
         <p aria-live="polite">{running ? part.name : 'Ready when you are'}</p>
       </div>
       <p className="small">{running ? `Breath ${round} of ${ROUNDS}` : 'In for 4, hold for 2, out for 6. Stop if you feel dizzy.'}</p>
@@ -86,7 +94,7 @@ function Activity({ onDone }) {
   if (saved) return <Done onDone={onDone}>Saved. Tick it off in your journey when you have done it.</Done>;
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); add('activities', { text: text.trim(), done: false }); setSaved(true); }}>
-      <div className="row">{IDEAS.map((idea) => <button type="button" key={idea} className="chip" aria-pressed={text === idea} onClick={() => setText(idea)}>{idea}</button>)}</div>
+      <div className="row">{IDEAS.map((idea) => <button type="button" key={idea} className="pill" aria-pressed={text === idea} onClick={() => setText(idea)}>{idea}</button>)}</div>
       <label className="field">What will you do today?
         <input required pattern=".*\S.*" value={text} onChange={(e) => setText(e.target.value)} />
       </label>
@@ -110,7 +118,7 @@ export function MoodLog({ onDone }) {
       <div className="moods" role="group" aria-label="Mood">
         {MOODS.map((m) => (
           <button type="button" key={m.value} className="mood" aria-pressed={value === m.value} onClick={() => setValue(m.value)}>
-            <span className="mood-glass" aria-hidden="true"><span style={{ height: `${m.value * 19}%` }} /></span>{m.label}
+            <MoodFace value={m.value} />{m.label}
           </button>
         ))}
       </div>
@@ -132,7 +140,7 @@ function Screening({ kind, onDone }) {
   if (result) {
     return (
       <div className="stack">
-        <p className="score"><strong>{result.score}</strong> out of {test.max}. {band(kind, result.score)} symptoms.</p>
+        <p className="text-ink-2 text-[17px]"><strong className="text-ink mr-1 text-[44px] leading-none font-medium tracking-[-0.03em]">{result.score}</strong> out of {test.max}. {band(kind, result.score)} symptoms.</p>
         <p>This is a snapshot, not a diagnosis. {result.score >= 10
           ? 'A score of 10 or more is a good reason to talk with a doctor or counsellor. You can show them this result.'
           : 'Check again in two weeks to see how things are moving.'}</p>
