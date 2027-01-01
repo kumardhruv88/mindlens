@@ -1,7 +1,10 @@
 """Gradio app. Serves the web client through named API endpoints that take and return JSON strings."""
+import base64
 import html
+import io
 import json
 import os
+import time
 
 # ZeroGPU patches torch, so this import has to come first.
 try:
@@ -12,7 +15,7 @@ except ImportError:  # local run without ZeroGPU
 import gradio as gr
 
 import main as models
-from companion import agent, llm, space_llm, speech
+from companion import agent, delivery, llm, space_llm, speech, voice
 from companion.llm import providers
 from companion.signals import MAX_SENTENCES, analyse, split
 
@@ -40,6 +43,21 @@ if spaces and os.getenv("SPACES_ZERO_GPU"):
         print("Built-in language model ready")
     except Exception as error:  # the rest of the app still works
         print("Built-in language model not loaded:", type(error).__name__, error)
+    try:
+        voice.load()
+        print("Expressive voice ready")
+    except Exception as error:  # replies fall back to the lighter voices
+        print("Expressive voice not loaded:", type(error).__name__, error)
+
+
+def _seconds(lines: list, *_) -> int:
+    """GPU time to reserve. Asking for less keeps a visitor's daily quota usable for longer."""
+    return min(40, 12 + sum(len(line["text"]) for line in lines) // 25)
+
+
+@gpu(_seconds)
+def _perform(lines: list, language: str, name: str):
+    yield from voice.generate(lines, language, name)
 
 
 @gpu(60)
@@ -77,6 +95,36 @@ def speak(payload: str) -> str:
     return json.dumps(speech.speak(data.get("text", ""), data.get("language", "en"), data.get("pace", 0.95)))
 
 
+def perform(payload: str) -> str:  # a generator; Gradio reads the annotation as the type of each item
+    """Expressive speech, one sentence at a time. Payload: lines [{text, tone}] or text, language, voice, pace.
+
+    Yields {index, audio (base64 MP3), pause (ms)} in order. Yields {supported: false} when this voice
+    cannot be used, so the client can fall back to /speak or the device's own voice.
+    """
+    data = json.loads(payload)
+    language = str(data.get("language") or "en").split("-")[0]
+    lines = [{"text": str(l.get("text") or "")[:400], "tone": l.get("tone")} for l in (data.get("lines") or []) if isinstance(l, dict)]
+    lines = [l for l in lines or delivery.direct(str(data.get("text") or "")[:1500]) if l["text"].strip()][:delivery.MAX_LINES]
+    if not voice.ready() or language not in voice.LANGUAGES or not lines:
+        yield json.dumps({"supported": False})
+        return
+    import soundfile
+    started = time.monotonic()
+    try:
+        for index, samples in _perform(lines, language, str(data.get("voice") or "")):
+            tone = lines[index]["tone"] if lines[index]["tone"] in delivery.TONES else delivery.DEFAULT
+            samples = voice.finish(samples, tone, float(data.get("pace") or 1))
+            buffer = io.BytesIO()
+            if len(samples):
+                soundfile.write(buffer, samples, voice.RATE, format="MP3")
+            yield json.dumps({"supported": True, "index": index, "pause": delivery.TONES[tone]["pause"],
+                              "audio": base64.b64encode(buffer.getvalue()).decode()})
+            print(f"Voice line {index + 1}/{len(lines)} after {time.monotonic() - started:.1f}s, {len(samples) / voice.RATE:.1f}s long")
+    except Exception as error:  # usually the visitor's GPU quota
+        print("Expressive voice failed:", type(error).__name__, str(error)[:300])
+        yield json.dumps({"supported": False})
+
+
 def summarise(payload: str) -> str:
     """Draft clinician note. Payload: history."""
     return json.dumps(agent.summarise(json.loads(payload).get("history")))
@@ -90,6 +138,7 @@ def status() -> str:
         # True when nothing a person says is passed to an outside AI service
         "private": all(p["name"] == "local" for p in providers()),
         "voices": sorted(speech.VOICES),
+        "expressive": sorted(voice.LANGUAGES) if voice.ready() else [],
     })
 
 
@@ -107,7 +156,7 @@ with gr.Blocks(title="MindLens API") as demo:
     box = gr.Textbox(label="Transcript", lines=6)
     button = gr.Button("Analyse", variant="primary")
     button.click(_preview, box, gr.HTML(), api_visibility="private")
-    for endpoint in (run_inference_gradio, chat, transcribe, speak, summarise, status):
+    for endpoint in (run_inference_gradio, chat, transcribe, speak, perform, summarise, status):
         gr.api(endpoint, api_name=endpoint.__name__)
 
 if __name__ == "__main__":
