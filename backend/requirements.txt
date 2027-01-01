@@ -1,6 +1,9 @@
-fastapi
-uvicorn[standard]
 torch
 transformers
 sentencepiece
-gradio>=4.0.0
+gradio>=6.0
+httpx
+faster-whisper>=1.1
+kokoro-onnx>=0.4
+soundfile>=0.12
+av
