@@ -41,7 +41,7 @@ ollama pull qwen3:8b
 export LOCAL_LLM_URL=http://localhost:11434/v1 MINDLENS_PRIVATE=1
 ```
 
-Without a language model the app still runs, but Asha can only say that she cannot answer. Speech models (about 1 GB) download on first start.
+The built-in model runs only on a ZeroGPU Space. Locally, without a language model, the app still runs, but Asha can only say that she cannot answer. Speech models (about 1 GB) download on first start.
 
 Frontend:
 
@@ -58,7 +58,7 @@ Tests: `cd backend && python -m pytest tests`
 
 ## Deploy
 
-1. In the Space settings, add `GEMINI_API_KEY` or `GROQ_API_KEY` as a secret.
+1. In the Space settings, add `GROQ_API_KEY` or `GEMINI_API_KEY` as a secret. Without one, or when its limit is reached, the Space answers with its built-in model (Gemma 4 E4B), which takes about 10 seconds a turn and uses the visitor's daily GPU quota.
 2. Upload `app.py`, `main.py`, `requirements.txt` and the `companion/` folder to the Space. The model files there stay as they are.
 3. Push to GitHub, and Vercel builds `frontend/`. Deploy the Space first, because the new site needs its new endpoints.
 
