@@ -4,6 +4,7 @@ Everything happens in a single model call, because free tiers allow as few as
 100 requests a day and a spoken conversation cannot wait for several.
 """
 import json
+import re
 
 from . import knowledge, language as lang, safety
 from .llm import LLMUnavailable, chat_json
@@ -54,7 +55,7 @@ Return only a JSON object:
  "risk": "none | passive | active",
  "mood": number from -1 (very low) to 1 (very good) for the person's latest message,
  "action": "one action name",
- "memory": ["only lasting facts such as the name of someone important, a hope, or what helps them, for example \"Her sister Meena is a support\". Do not list problems, feelings, symptoms, medicines or risk. Usually empty"]}
+ "memory": ["only lasting facts such as the name of someone important, a hope, or what helps them, for example \"Morning walks help\". Do not list problems, feelings, symptoms, medicines or risk. Usually empty"]}
 
 risk: passive = hopelessness or a wish to disappear without intent. active = a wish to die, intent, a plan, or self-harm."""
 
@@ -91,6 +92,15 @@ def _context(message, language, profile, risk, turn, region) -> str:
             f"whether they have the means nearby and can put distance from it, and who can be with them. "
             f"Repeat {h['name']} {h['number']} or emergency {h['emergency']}. No techniques or homework.")
     return "\n".join(parts)
+
+
+def _devanagari(text: str) -> str:
+    """The Hindi voice cannot read Hinglish in Latin letters, so convert it when the model forgot to."""
+    prompt = 'Rewrite this Hinglish text fully in Devanagari script. Do not translate or change words. Return only JSON: {"spoken": "..."}'
+    try:
+        return str(chat_json([{"role": "system", "content": prompt}, {"role": "user", "content": text}], "spoken", 0)[0]["spoken"])
+    except LLMUnavailable:
+        return text
 
 
 def _mood(value):
@@ -138,6 +148,14 @@ def respond(message: str, history=None, profile=None, hint: str = "", region: st
     spoken = str(data.get("spoken") or "").strip() or reply
     reply_language = str(data.get("language") or language).strip()
     result["english"] = str(data.get("english") or result["english"]).strip()
+    if reply_language == "hi-Latn":
+        if not re.search(r"[\u0900-\u097F]", spoken):
+            spoken = _devanagari(reply)
+    else:
+        # Smaller models sometimes show English and put the person's language in "spoken".
+        if lang.detect(reply, reply_language) != reply_language and lang.detect(spoken, reply_language) == reply_language:
+            reply = spoken
+        spoken = reply
     # The translation is checked too, which extends the phrase rules to every language.
     model_risk = data.get("risk") if data.get("risk") in safety.LEVELS else "none"
     risk = safety.highest(risk, model_risk, safety.assess(result["english"])["level"])
