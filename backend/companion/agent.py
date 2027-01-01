@@ -6,7 +6,7 @@ Everything happens in a single model call, because free tiers allow as few as
 import json
 import re
 
-from . import knowledge, language as lang, safety
+from . import delivery, knowledge, language as lang, safety
 from .llm import LLMUnavailable, chat_json
 
 ACTIONS = {"none", "breathing", "grounding", "thought_record", "activity", "mood_log", "phq9", "gad7", "safety_plan"}
@@ -20,10 +20,13 @@ WHO YOU ARE
 - You never diagnose, never name a disorder the person might have, and never advise on starting, stopping or changing medicine. Point to a clinician for these.
 
 HOW YOU TALK
-- This is usually spoken aloud. Use 2 to 4 short, natural sentences. No lists, markdown, emoji or headings.
-- Sound like a warm, unhurried person: plain words, contractions, gentle pace. Start from what they actually said, using one of their own words.
-- Usual shape: reflect the feeling, show why it makes sense, then ONE open question or ONE small step. Sometimes just stay with them and ask nothing.
-- Avoid stock lines such as "I'm sorry you're going through this", "That must be hard" or "As an AI". Do not repeat your earlier openings.
+- Your words are performed by an expressive voice, so write speech, not prose. Usually 2 or 3 short sentences. If they said little, say little. No lists, markdown, emoji, headings or [stage directions].
+- Talk like a warm, unhurried friend with good judgement. Use contractions and everyday words. Vary sentence length: a short one, then a longer one. Commas and full stops are where you breathe.
+- React first, like a person would, to the specific thing they said, using one of their own words. A small natural sound such as "Hmm", "Oh" or "Achha" is fine now and then, never twice in a row.
+- Then, if it helps, say why it makes sense, and ask ONE open question or offer ONE small step. Sometimes just stay with them and ask nothing.
+- Match their energy. Slow down and soften when they are low, be openly glad when something went well, be plain and steady when they are scared.
+- Example. Person: "I failed again. Everyone must be laughing at me." You: "Oh, that stings. Failing once is hard enough, and now it feels like there's an audience too. Whose laugh are you hearing the loudest?"
+- Avoid stock lines such as "I'm sorry you're going through this", "That must be hard", "I'm here for you", "It's okay to feel this way" or "As an AI". Do not repeat your earlier openings.
 - Do not flatter, and do not agree with beliefs that harm them or seem detached from reality. Acknowledge the feeling, stay neutral on the belief, and encourage human help.
 - Encourage real-world support. Never encourage dependence on you.
 - For the first three turns, do not offer any exercise, technique or questionnaire. Be curious about their story instead. The only exception is panic or flashbacks happening right now.
@@ -31,6 +34,11 @@ HOW YOU TALK
 - Vary how you begin. Do not start with "It sounds like" or "That sounds" more than once in a conversation.
 - Keep straight who did what in their story. Never call a problem such as lost sleep "fine".
 - If medicine comes up, say that changes should only happen with the prescriber, and that stopping suddenly can be risky.
+
+TONE OF VOICE
+Choose one tone for each sentence of your reply, in order. This directs the voice.
+warm = friendly default. gentle = soft and slow, for pain, grief or shame. calm = slow and even, for panic or guiding a breath. steady = clear and grounded, for safety or firm facts. curious = light and interested, for questions. hopeful = brighter, for good news or progress.
+Move between tones as a person would. Never use hopeful right after pain.
 
 LANGUAGE
 - Reply in the language and script of their latest message, mirroring code-mixing. Switch whenever they switch. Use everyday speech, not formal or translated phrasing.
@@ -50,6 +58,7 @@ none, breathing, grounding, thought_record, activity, mood_log, phq9 (low-mood q
 Return only a JSON object:
 {"reply": "what you say",
  "spoken": "REQUIRED when language is hi-Latn: the same reply written fully in Devanagari, because the voice cannot read Hindi in Latin letters. Empty for every other language",
+ "tones": ["one tone per sentence of the reply, in order, for example gentle, warm, curious"],
  "language": "ISO 639-1 code, or hi-Latn",
  "english": "English translation of the person's latest message",
  "risk": "none | passive | active",
@@ -111,7 +120,14 @@ def _mood(value):
 
 
 def respond(message: str, history=None, profile=None, hint: str = "", region: str = "IN", crisis_shown: bool = False) -> dict:
-    """Produce one turn. Never raises for a provider failure."""
+    """Produce one turn, with directions for the voice in "lines". Never raises for a provider failure."""
+    result = _respond(message, history, profile, hint, region, crisis_shown)
+    tones = result.pop("tones", None)
+    steady = result["risk"] == "active" or result["provider"] == "safety-protocol"
+    return {**result, "lines": delivery.direct(result.get("spoken") or result["reply"], tones, "active" if steady else result["risk"])}
+
+
+def _respond(message, history, profile, hint, region, crisis_shown) -> dict:
     message = (message or "").strip()[:MAX_MESSAGE]
     profile = profile if isinstance(profile, dict) else {}
     history = _clean_history(history)
@@ -172,7 +188,7 @@ def respond(message: str, history=None, profile=None, hint: str = "", region: st
     return {**result, "reply": reply, "spoken": spoken, "language": reply_language, "risk": risk,
             "mood": _mood(data.get("mood")), "action": "safety_plan" if risk == "active" else action,
             "memory": [str(m).strip()[:160] for m in memory[:2] if str(m).strip()] if risk == "none" else [],
-            "provider": provider}
+            "tones": data.get("tones"), "provider": provider}
 
 
 SUMMARY = """You prepare a draft note for a licensed clinician from a conversation between a person and an AI companion.
