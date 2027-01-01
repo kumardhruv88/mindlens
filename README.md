@@ -19,7 +19,9 @@ typed text ───────────────────────
                                             │
                          safety rules again on the English translation
                                             ▼
-                        reply on screen ─► Kokoro or device voice
+                        reply on screen ─► a tone for each sentence
+                                            ▼
+                     Maya 2 voice ─► (GPU limit reached) Kokoro or device voice
 ```
 
 The two models trained for this project (RoBERTa for condition patterns, DistilBERT for emotion) analyse transcripts for clinicians. They are not used for safety, because they miss plain crisis statements.
@@ -59,7 +61,7 @@ Tests: `cd backend && python -m pytest tests`
 ## Deploy
 
 1. In the Space settings, add `GROQ_API_KEY` or `GEMINI_API_KEY` as a secret. Without one, or when its limit is reached, the Space answers with its built-in model (Gemma 4 E4B), which takes about 10 seconds a turn and uses the visitor's daily GPU quota.
-2. Upload `app.py`, `main.py`, `requirements.txt` and the `companion/` folder to the Space. The model files there stay as they are.
+2. Upload `app.py`, `main.py`, `requirements.txt`, and the `companion/` and `vendor/` folders to the Space. The model files there stay as they are.
 3. Push to GitHub, and Vercel builds `frontend/`. Deploy the Space first, because the new site needs its new endpoints.
 
 ## API
@@ -71,7 +73,8 @@ Named Gradio endpoints. Each takes and returns a JSON string, except the first, 
 | `/run_inference_gradio` | Analyse a transcript |
 | `/chat` | One conversation turn |
 | `/transcribe` | Speech to text with language detection |
-| `/speak` | Text to speech |
+| `/perform` | Expressive speech in 12 languages, streamed one sentence at a time |
+| `/speak` | Simpler speech on the CPU, with no daily limit |
 | `/summarise` | Draft clinician note |
 | `/status` | What this deployment can do |
 

@@ -21,12 +21,15 @@ For India, get legal advice on the Digital Personal Data Protection Act 2023, th
 | Hands-free voice conversation that notices when you stop speaking | Built | Browser audio and silence detection |
 | Language detection in speech | Built | Whisper, through Groq or on the server |
 | Replies that follow language switches and Hinglish | Built | Language model instructions, script and vocabulary detection |
-| Spoken replies | Built | Kokoro (Apache 2.0) for English, Hindi, Spanish, French, Italian and Portuguese. Device voices for other languages |
+| Expressive spoken replies with a tone, pace and pause for each sentence | Built | Maya 2 Native (Apache 2.0) for English and 11 Indian languages. Needs a GPU |
+| Backup voice when the GPU limit is reached | Built | Kokoro (Apache 2.0) for English, Hindi, Spanish, French, Italian and Portuguese. Device voices for other languages |
+| Helpline numbers read digit by digit | Built | |
+| Choice of four voices for Asha | Built | |
 | Interrupt by tapping or speaking | Built | Speaking to interrupt is off by default, because speakers can trigger it |
 | Text chat in the same conversation | Built | |
 | Memory the person can see and delete | Built | Stored in the browser |
-| Live voice state: water moves with each speaker | Built | |
-| More expressive Indian voices | Next | Svara-TTS (Apache 2.0, emotion tags, 19 languages) or Indic Parler-TTS (Apache 2.0). Both need a GPU |
+| Live voice state: a wave moves with each speaker | Built | |
+| Listening test of each Indian voice by native speakers | Next | Automatic checks were done only for English, Hindi and Tamil |
 | Better Indian speech recognition | Next | AI4Bharat IndicConformer (MIT) |
 | Tone of voice as a signal: tremor, flatness, pauses | Later | emotion2vec or openSMILE. Check both licences for commercial use, and validate on Indian speakers |
 | Phone and WhatsApp access for people without smartphones | Later | Telephony is rarely free at scale |
@@ -131,10 +134,14 @@ What to train, in order:
 | Language model, fallback on the Space | Gemma 4 E4B (Apache 2.0) on ZeroGPU | No key needed. About 10 seconds a turn, from the visitor's daily GPU quota |
 | Language model, demo | Gemini, then Groq, then OpenRouter | [Groq](https://console.groq.com/docs/rate-limits): 100 requests a day per model. [OpenRouter](https://openrouter.ai/docs/api-reference/limits): 50 a day for free models. [Gemini](https://ai.google.dev/gemini-api/docs/pricing): free, but content may be used to improve Google's products |
 | Speech to text | Groq Whisper, then local Whisper | Groq: 100 requests and 2 hours of audio a day |
-| Text to speech | Device voices, Kokoro | Kokoro's Hindi voices are graded C by its authors |
+| Text to speech | Maya 2 Native, then Kokoro or device voices | Maya 2 uses the visitor's daily GPU quota, which can run out after a few replies when signed out. Your own GPU removes that limit. Kokoro's Hindi voices are graded C by its authors |
 | Hosting | Hugging Face Space, Vercel | [ZeroGPU](https://huggingface.co/docs/hub/en/spaces-zerogpu): 5 GPU minutes a day on a free account. Normal use now runs on CPU. Vercel's free plan is for non-commercial use, so move the site (for example to Cloudflare Pages) before you sell |
 
 The free hosted tiers suit a demo, not a hospital. 100 requests is roughly five talks a day.
+
+Credit: Maya 2 decodes sound with Mimi by Kyutai (CC BY 4.0), which requires attribution.
+
+Not used: Supertonic 3. It is fast on a CPU, but its model licence forbids use "to provide medical advice".
 
 Not used: the `edge-tts` library. Its voices are excellent, but it calls a Microsoft service outside Microsoft's own apps, which is a poor base for something you sell. People who open MindLens in Edge get those voices through the browser.
 
