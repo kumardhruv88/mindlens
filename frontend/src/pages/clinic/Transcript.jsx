@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { api } from '../../lib/api';
 import { add } from '../../lib/store';
 import Trend from '../../ui/Trend';
+import { PageHead, Section } from '../../ui/kit';
+import { cn } from '../../lib/cn';
 
 const SAMPLE = `Therapist: How has the week been?
 Patient: I feel drained all the time. Getting out of bed is exhausting.
@@ -44,33 +46,31 @@ export default function Transcript() {
   if (result) {
     const arc = result.segments.filter((s) => s.valence != null).map((s, i) => ({ label: `${i + 1}`, value: s.valence, note: s.text.slice(0, 80) }));
     return (
-      <div className="page sections">
-        <div className="between"><h1>{code || 'Transcript'}: {result.overall_risk_tier.toLowerCase()} risk tier</h1><button className="button button-quiet" onClick={() => setResult(null)}>Analyse another</button></div>
-        <p className="lead">These are prompts to look closer, not findings. {result.talk_share != null && `The client spoke ${Math.round(result.talk_share * 100)}% of the words.`}</p>
-        {result.warnings?.map((w) => <p key={w} className="notice">{w}</p>)}
-        {arc.length > 1 && <section><h2>Emotion through the session</h2><p>Only sentences where the emotion model was at least 70% sure.</p><Trend data={arc} domain={[-1, 1]} ticks={[-1, 0, 1]} label="Emotion" format={(v) => ({ '-1': 'Negative', 0: 'Neutral', 1: 'Positive' }[v] ?? Number(v).toFixed(1))} /></section>}
-        <section>
-          <h2>Sentence by sentence</h2>
-          <ol className="segments">{result.segments.map((s, i) => (
-            <li key={i} className={`${s.speaker} ${s.safety !== 'none' ? 'at-risk' : ''}`}>
+      <>
+        <PageHead chip={code || 'Transcript'} title={`${result.overall_risk_tier} risk tier`} lead={`These are prompts to look closer, not findings.${result.talk_share != null ? ` The client spoke ${Math.round(result.talk_share * 100)}% of the words.` : ''}`}>
+          {result.warnings?.map((w) => <p key={w} className="notice mt-5">{w}</p>)}
+          <p className="mt-8"><button className="button button-quiet" onClick={() => setResult(null)}>Analyse another</button></p>
+        </PageHead>
+        {arc.length > 1 && <Section title="Emotion through the session" note="Only sentences where the emotion model was at least 70% sure."><Trend data={arc} domain={[-1, 1]} ticks={[-1, 0, 1]} label="Emotion" format={(v) => ({ '-1': 'Negative', 0: 'Neutral', 1: 'Positive' }[v] ?? Number(v).toFixed(1))} /></Section>}
+        <Section title="Sentence by sentence">
+          <ol className="grid gap-2 text-[15px] leading-relaxed">{result.segments.map((s, i) => (
+            <li key={i} className={cn('rounded-[18px] px-5 py-4', s.safety !== 'none' ? 'bg-rose-wash' : s.speaker === 'client' ? 'bg-frost' : 'text-ink-2')}>
               <p dir="auto">{s.text}</p>
               {s.english && <p className="small">{s.english}</p>}
-              {s.speaker === 'client' ? <p className="tags">
-                {s.safety !== 'none' && <strong>{s.safety === 'active' ? 'Crisis language' : 'Possible risk'}</strong>}
+              {s.speaker === 'client' ? <p className="text-leaf mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] font-medium">
+                {s.safety !== 'none' && <strong className="text-rose">{s.safety === 'active' ? 'Crisis language' : 'Possible risk'}</strong>}
                 {!['Normal', 'Not analysed', 'Non-Suicidal Crisis'].includes(s.condition) && <span>{s.condition} pattern, {Math.round(s.condition_confidence * 100)}%</span>}
                 {s.emotion !== 'unclear' && <span>{s.emotion}</span>}
                 {s.cognitive_distortion.map((d) => <span key={d}>{d}</span>)}
               </p> : <p className="small">Therapist</p>}
             </li>))}</ol>
-        </section>
-      </div>
+        </Section>
+      </>
     );
   }
   return (
-    <div className="page narrow">
-      <h1>Analyse a transcript</h1>
-      <p className="lead">Start lines with “Therapist:” and “Patient:” so only the client’s words are classified. Remove names first, and have the client’s consent.</p>
-      <form className="stack" onSubmit={analyse}>
+    <PageHead chip="For clinicians" title="Analyse a transcript" lead="Start lines with “Therapist:” and “Patient:” so only the client’s words are classified. Remove names first, and have the client’s consent.">
+      <form className="stack mt-8 max-w-[820px]" onSubmit={analyse}>
         <label className="field">Client code (not a name)<input value={code} maxLength={30} onChange={(e) => setCode(e.target.value)} /></label>
         <label className="field">Transcript<textarea rows={12} required value={text} maxLength={60000} dir="auto" onChange={(e) => setText(e.target.value)} /></label>
         <div className="row">
@@ -80,6 +80,6 @@ export default function Transcript() {
         </div>
         {error && <p className="notice" role="alert">{error}</p>}
       </form>
-    </div>
+    </PageHead>
   );
 }

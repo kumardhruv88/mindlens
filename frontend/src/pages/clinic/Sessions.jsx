@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { download, formatDate, patch, useStore } from '../../lib/store';
 import Trend from '../../ui/Trend';
 import { RISK_LABEL, sessionRisk } from '../../lib/risk';
+import { Card, PageHead } from '../../ui/kit';
 
 const FIELDS = [['summary', 'Summary'], ['subjective', 'Reported by the person'], ['observations', 'Observations'], ['risk', 'Risk statements'], ['strengths', 'Strengths and supports'], ['follow_up', 'To explore next']];
 const text = (value) => (Array.isArray(value) ? value.join('\n') : value && typeof value === 'object' ? JSON.stringify(value) : value || '');
@@ -28,12 +29,12 @@ function Session({ session }) {
       ...FIELDS.map(([key, label]) => `${label}\n${text(session.note[key])}`)].join('\n\n'), 'text/plain');
 
   return (
-    <article className="stack">
-      <h2>{formatDate(session.at)}</h2>
+    <Card as="article" className="stack content-start p-5 sm:p-8">
+      <h2 className="text-[24px] font-medium tracking-[-0.025em]">{formatDate(session.at)}</h2>
       <p>{RISK_LABEL[sessionRisk(session)]}. {mine.length} messages from the person.</p>
-      {flagged.length > 0 && <div className="flagged"><h3>Said during the talk</h3>{flagged.map((m, i) => <blockquote key={i} dir="auto">{m.content}{m.english && m.english !== m.content && <footer>{m.english}</footer>}</blockquote>)}</div>}
-      {arc.length > 1 && <><h3>Mood in each message, estimated by the language model</h3><Trend data={arc} domain={[-1, 1]} ticks={[-1, 0, 1]} label="Mood" format={(v) => ({ '-1': 'Very low', 0: 'Neutral', 1: 'Very good' }[v] ?? Number(v).toFixed(1))} /></>}
-      <h3>Draft note</h3>
+      {flagged.length > 0 && <div className="stack bg-rose-wash rounded-[22px] p-5"><h3 className="text-[15px] font-semibold">Said during the talk</h3>{flagged.map((m, i) => <blockquote className="quote bg-white" key={i} dir="auto">{m.content}{m.english && m.english !== m.content && <footer>{m.english}</footer>}</blockquote>)}</div>}
+      {arc.length > 1 && <><h3 className="text-[15px] font-semibold">Mood in each message, estimated by the language model</h3><Trend data={arc} domain={[-1, 1]} ticks={[-1, 0, 1]} label="Mood" format={(v) => ({ '-1': 'Very low', 0: 'Neutral', 1: 'Very good' }[v] ?? Number(v).toFixed(1))} /></>}
+      <h3 className="text-[15px] font-semibold">Draft note</h3>
       {session.note ? <>
         <p className="small">{session.reviewed ? `Reviewed ${formatDate(session.reviewed)}.` : 'Written by AI. Check it against the conversation before you use it.'}</p>
         {FIELDS.map(([key, label]) => (
@@ -45,7 +46,7 @@ function Session({ session }) {
       {error && <p className="notice" role="alert">{error}</p>}
       {!session.reviewed && <button className="button" onClick={() => patch('sessions', session.id, { reviewed: Date.now() })}>Mark as reviewed</button>}
       <details><summary>Full conversation</summary><div className="replay">{session.messages.map((m, i) => <p key={i} dir="auto"><strong>{m.role === 'user' ? 'Person' : 'Asha'}:</strong> {m.content}</p>)}</div></details>
-    </article>
+    </Card>
   );
 }
 
@@ -54,15 +55,15 @@ export default function Sessions() {
   const { hash } = useLocation();
   const [chosen, setChosen] = useState(hash.slice(1));
   const session = sessions.find((s) => s.id === chosen) || sessions[0];
-  if (!session) return <div className="page"><h1>Sessions</h1><p className="empty">Talks with Asha will appear here with a draft note for you to check.</p></div>;
+  if (!session) return <PageHead chip="Sessions" title="No sessions yet" lead="Talks with Asha will appear here with a draft note for you to check." />;
   return (
-    <div className="page">
-      <h1>Sessions</h1>
-      <div className="split">
-        <ul className="picker">{sessions.map((s) => (
-          <li key={s.id}><button aria-current={s.id === session.id} onClick={() => setChosen(s.id)}>{formatDate(s.at)}<span>{s.reviewed ? 'Reviewed' : RISK_LABEL[sessionRisk(s)]}</span></button></li>))}</ul>
-        <Session key={session.id + Boolean(session.note)} session={session} />
-      </div>
+    <div className="grid flex-1 gap-3 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <Card as="aside" className="self-start p-4">
+        <h1 className="px-3 pt-2 pb-4 text-[24px] font-medium tracking-[-0.025em]">Sessions</h1>
+        <ul className="grid gap-1">{sessions.map((s) => (
+          <li key={s.id}><button className="hover:bg-frost aria-[current=true]:bg-ice grid w-full cursor-pointer rounded-[16px] px-4 py-3 text-left text-[14px] font-semibold" aria-current={s.id === session.id} onClick={() => setChosen(s.id)}>{formatDate(s.at)}<span className="text-ink-3 text-[12.5px] font-normal">{s.reviewed ? 'Reviewed' : RISK_LABEL[sessionRisk(s)]}</span></button></li>))}</ul>
+      </Card>
+      <Session key={session.id + Boolean(session.note)} session={session} />
     </div>
   );
 }
