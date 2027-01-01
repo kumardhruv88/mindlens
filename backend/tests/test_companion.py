@@ -131,3 +131,18 @@ def test_screen_and_voice_use_the_same_language(monkeypatch):
     fake(monkeypatch, reply="You sound scared.", spoken="பயமா இருக்கா?", language="ta")
     out = agent.respond("எனக்கு பயமா இருக்கு")
     assert out["reply"] == out["spoken"] == "பயமா இருக்கா?"
+
+
+def test_delivery_gives_every_line_a_tone():
+    from companion import delivery
+    plan = delivery.direct("Oh, that stings a lot today. Failing once is hard enough on its own. Whose laugh is the loudest?", ["gentle", "warm", "curious"])
+    assert [p["tone"] for p in plan] == ["gentle", "warm", "curious"]
+    assert all(p["tone"] == "steady" for p in delivery.direct("Please call now. Are you safe?", ["hopeful"], "active"))
+    assert all(p["tone"] in delivery.TONES for p in delivery.direct("Hello there, my friend.", ["angry", None]))
+
+
+def test_helplines_are_spoken_digit_by_digit():
+    from companion import delivery
+    assert "1, 4, 4, 1, 6" in delivery.readable("Call 14416 now")
+    assert "1, 1, 2" in delivery.readable("112 पर कॉल करें")
+    assert delivery.readable("In 2019 [laughs]") == "In 2019 laughs"
