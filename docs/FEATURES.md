@@ -38,7 +38,7 @@ For India, get legal advice on the Digital Personal Data Protection Act 2023, th
 | Opens the right exercise during a talk | Built |
 | Chooses a counselling approach from nine technique cards: panic, grounding, thoughts, low mood, sleep, grief, conflict, stress, substance use | Built |
 | Writes a draft clinician note and one takeaway for the person | Built |
-| Falls back between model providers, and says so honestly when none is available | Built |
+| Falls back between model providers, then to a built-in model, and says so honestly when none is available | Built |
 | Searches a library of clinician-approved material (WHO mhGAP, Self-Help Plus) | Next. Check each document's licence |
 | A second model that reviews each reply for safety before it is spoken | Next |
 | Structured multi-week programmes: CBT for low mood, sleep (CBT-I), exam stress, new parents | Next, written with a psychologist |
@@ -128,6 +128,7 @@ What to train, in order:
 | Part | Choice | Limit |
 |---|---|---|
 | Language model, real patients | Ollama or vLLM with an open model | Your own hardware |
+| Language model, fallback on the Space | Gemma 4 E4B (Apache 2.0) on ZeroGPU | No key needed. About 10 seconds a turn, from the visitor's daily GPU quota |
 | Language model, demo | Gemini, then Groq, then OpenRouter | [Groq](https://console.groq.com/docs/rate-limits): 100 requests a day per model. [OpenRouter](https://openrouter.ai/docs/api-reference/limits): 50 a day for free models. [Gemini](https://ai.google.dev/gemini-api/docs/pricing): free, but content may be used to improve Google's products |
 | Speech to text | Groq Whisper, then local Whisper | Groq: 100 requests and 2 hours of audio a day |
 | Text to speech | Device voices, Kokoro | Kokoro's Hindi voices are graded C by its authors |
