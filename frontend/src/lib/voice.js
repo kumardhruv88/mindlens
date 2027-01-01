@@ -272,7 +272,7 @@ export class Voice {
       }
     }
     if (done >= lines.length) return true;
-    return this.speakSimply(lines.slice(done).map((l) => l.text), base, pace, voice === 'browser', id);
+    return this.speakSimply(lines.slice(done), base, pace, voice === 'browser', id);
   }
 
   /** Play one of the recordings in public/voice. Resolves true, or false if interrupted or missing. */
@@ -289,24 +289,25 @@ export class Voice {
     return this.playAudio(audio);
   }
 
-  async speakSimply(sentences, base, pace, onDevice, id) {
+  async speakSimply(lines, base, pace, onDevice, id) {
     const local = await findVoice(base);
     if (id !== this.playback) return false;
     this.setPhase('speaking');
-    const fetchAudio = (i) => (i < sentences.length
-      ? api.speak(sentences[i], base, 0.95 * pace).then((r) => (r.supported ? r.audio : null)).catch(() => null)
+    const fetchAudio = (i) => (i < lines.length
+      ? api.speak(lines[i].text, base, pace, lines[i].tone).then((r) => (r.supported ? r : null)).catch(() => null)
       : null);
     let pending = onDevice || isNatural(local) ? null : fetchAudio(0);
-    for (let i = 0; i < sentences.length; i += 1) {
-      const audio = await pending;
+    for (let i = 0; i < lines.length; i += 1) {
+      const part = await pending;
       if (id !== this.playback) return false;
-      pending = audio ? fetchAudio(i + 1) : null; // prepare the next sentence while this one plays
-      const played = audio ? await this.playAudio(audio) : await this.playBrowser(sentences[i], local, pace);
+      pending = part ? fetchAudio(i + 1) : null; // prepare the next sentence while this one plays
+      const played = part ? await this.playAudio(part.audio) : await this.playBrowser(lines[i].text, local, pace);
       if (id !== this.playback) return false;
       if (!played) {
         this.onError('There is no voice for this language on this device, so the reply is shown as text.');
         break;
       }
+      if (i < lines.length - 1 && !await this.rest(part?.pause ?? 350)) return false;
     }
     return true;
   }

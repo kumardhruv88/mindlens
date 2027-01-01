@@ -60,7 +60,7 @@ export const api = {
   perform,
   chat: (payload) => call('/chat', [JSON.stringify(payload)]),
   transcribe: (audio, language) => call('/transcribe', [JSON.stringify({ audio, language })]),
-  speak: (text, language, pace) => call('/speak', [JSON.stringify({ text, language, pace })], 30_000),
+  speak: (text, language, pace, tone) => call('/speak', [JSON.stringify({ text, language, pace, tone })], 30_000),
   summarise: (history) => call('/summarise', [JSON.stringify({ history })], 120_000),
   analyse: (text) => call('/run_inference_gradio', [text], 180_000),
   status: () => call('/status', []),
